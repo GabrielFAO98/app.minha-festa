@@ -20,7 +20,7 @@ interface CachedRealismEntry {
   createdAt: number;
 }
 
-const AI_REALISM_CACHE_KEY = 'ai_realism_cache_v6';
+const AI_REALISM_CACHE_KEY = 'ai_realism_cache_v7';
 const MAX_CACHED_REALISM_ENTRIES = 8;
 const COLLAPSED_CHECKLIST_LIMIT = 5;
 

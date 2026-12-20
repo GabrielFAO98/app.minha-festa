@@ -106,7 +106,8 @@ describe('api/enhance-realism security & validation', () => {
       sceneContext: '- 3D STUFFED PLUSH TOY at lower-center: "Pelúcia Elefantinho"'
     });
 
-    expect(prompt).toContain('Natural Daylight');
+    expect(prompt).toContain('Natural Light');
+    expect(prompt).toContain('STRICT BACKGROUND ROOM LOCK');
     expect(prompt).toContain('SCENE INVENTORY & MATERIAL LOCKS');
     expect(prompt).toContain('Pelúcia Elefantinho');
     expect(prompt).toContain('NEVER flatten a plush toy');

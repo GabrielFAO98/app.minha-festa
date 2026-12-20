@@ -44,12 +44,15 @@ describe('realism-prompt-builder', () => {
         y: 1320
       }),
       makeEl({ name: 'Boleira Verde Sálvia', category: 'acessorios', x: 760, y: 1250 }),
-      makeEl({ name: 'Vaso Planta Verde Minimalista', category: 'acessorios', x: 180, y: 1180 })
+      makeEl({ name: 'Vaso Planta Verde Minimalista', category: 'acessorios', x: 180, y: 1180 }),
+      makeEl({ name: 'Letreiro Neon Parabéns LED', category: 'displays', type: 'display', x: 600, y: 780 })
     ]);
 
     expect(ctx).toContain('3D STUFFED PLUSH TOY');
     expect(ctx).toContain('NEVER flatten into an MDF cutout display');
     expect(ctx).toContain('PRINTED MDF CUTOUT DISPLAY');
+    expect(ctx).toContain('GLOWING LED NEON SIGN');
+    expect(ctx).not.toContain('PRINTED MDF CUTOUT DISPLAY at middle-center: "Letreiro Neon Parabéns LED"');
     expect(ctx).toContain('SCALLOPED SKIRTED TABLE');
     expect(ctx).toContain('#FDE047');
     expect(ctx).toContain('never recolor');

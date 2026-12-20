@@ -3,26 +3,29 @@ const MAX_SCENE_CONTEXT_CHARS = 2500;
 
 const LIGHTING_PRESET_PROMPTS = {
   warm_hall:
-    'Lighting preset (Warm Event Hall): cozy upscale Brazilian party venue illuminated by soft natural ambient fill blended with warm 3200K indoor ceiling spotlights/chandeliers, gentle golden highlights on metallic balloons and cake stands, and warm realistic bounce reflections on the floor.',
+    'Lighting mood (Evening Party — Warm Light): illuminate the EXISTING room and decoration with warm 3200K indoor lighting, soft golden specular highlights on balloons, metallic cake stands, and glowing LED neon, plus warm soft shadows on the existing floor and wall. Do NOT replace or redesign the existing background wall or room.',
   natural_day:
-    'Lighting preset (Natural Daylight): bright, airy daytime photography with soft directional sunlight coming from a large side window, clean neutral-warm whites, crisp natural colors, and soft diffused daylight shadows on the floor and backdrop.',
+    'Lighting mood (Daytime Party — Natural Light): illuminate the EXISTING room and decoration with bright, airy natural daylight coming gently from an off-camera side window, crisp true colors, and soft diffused shadows across the existing wall and floor. Do NOT replace or redesign the existing background wall or room.',
   clean_studio:
-    'Lighting preset (Clean Studio Catalog): balanced commercial interior-catalog softbox lighting from front-top, ultra-clean accurate colors, even clarity across all pieces, and soft symmetrical contact shadows without heavy color tint.'
+    'Lighting mood (Neutral Catalog Light): illuminate the EXISTING room and decoration with balanced neutral-white diffused lighting, ultra-accurate colors across every piece, and clean soft contact shadows on the existing floor. Do NOT replace or redesign the existing background wall or room.'
 };
 
 const BASE_REALISM_RULES = [
-  'The input image is a flat 2D digital mockup/collage of a party decoration setup.',
-  'Completely re-render this 2D mockup as an authentic, high-end real-world photograph taken on a 35mm full-frame camera inside a real event hall — do NOT just add a subtle drop shadow or leave elements looking like flat vector art.',
+  'The input image is a flat 2D digital mockup/collage of a party decoration setup placed inside an existing room background.',
+  'Completely re-render the decoration pieces into an authentic, high-end real-world photograph taken on a 35mm full-frame camera — do NOT leave elements looking like flat vector art.',
   '',
-  'Convert every flat 2D element into real physical materials with true 3D volume, surface texture, and real camera optics:',
+  'STRICT BACKGROUND ROOM LOCK (CRITICAL): Preserve the EXACT existing background wall architecture (exact boiserie moldings, panels, wall color, baseboards, or venue photo) and exact floor material/plank layout from the input image. ONLY relight the existing room naturally and cast realistic shadows/reflections onto it — NEVER replace, blur away into bokeh, or invent a different room, curtains, wood walls, or ceiling fixtures behind the backdrop!',
+  '',
+  'Convert every flat 2D decoration element into real physical materials with true 3D volume, surface texture, and real camera optics:',
   '- Balloons: real inflated latex/metallic balloons with authentic 3D spherical volume, soft specular highlights, subtle matte/satin/chrome finishes matching their EXACT original colors, and natural contact shadows between neighboring balloons.',
   '- Tables, cylinders, cubes, and furniture: real lacquered wood / painted MDF / covered event furniture with physical thickness and soft reflections. For any skirted table, strictly keep its exact top contour (scalloped wavy cutout or straight edge) and neat vertical pleats — NEVER deform it into a loose/sagging cloth.',
   '- Backdrop panels: rigid, taut, flat matte-sublimated fabric or solid MDF event panels standing firmly to the floor (no loose hanging wrinkles or exposed stands), with real matte surface micro-texture and natural depth shadows between overlapping panels.',
   '- 3D Plush Toys vs Flat Cutout Displays: CAREFULLY distinguish them! Any 3D stuffed plush toy MUST remain a soft 3D fabric stuffed animal of the exact same species and colors (NEVER flatten a plush toy into a flat standee). Only flat 2D illustrated character cutouts should be rendered as physical printed matte-laminated MDF standees with subtle edge thickness.',
-  '- Cake stands, trays, vases, florals, rugs, and lettering: tactile shaggy/plush or woven carpet fibers, realistic ceramic/metal cake stands keeping each stand\'s EXACT original color (never shift green/white/gold into copper/peach), keep green foliage strictly as green leaves without inventing flowers, and render panel lettering as real 3D acrylic or softly glowing warm LED neon.',
-  '- Grounding & realism: realistic global illumination bounce light, natural wood/venue floor reflections, and crisp ambient occlusion + soft contact shadows beneath every single base, cylinder, display, plush toy, vase, and rug edge.',
+  '- LED Neon Signs: any glowing cursive/neon sign (such as "Parabéns", "Oh Baby", or LED text) MUST be rendered as a real lit warm-gold LED neon tube actively glowing and casting soft luminous light onto the backdrop panel behind it — NEVER flatten it into unlit white text.',
+  '- Cake stands, trays, vases, florals, and rugs: tactile shaggy/plush or woven carpet fibers, realistic ceramic/metal cake stands keeping each stand\'s EXACT original color (never shift green/white/gold into copper/peach), and keep green foliage strictly as green leaves without inventing flowers.',
+  '- Grounding & realism: realistic bounce light, subtle floor reflections, and crisp ambient occlusion + soft contact shadows beneath every single base, cylinder, display, plush toy, vase, and rug edge.',
   '',
-  'STRICT INVENTORY FIDELITY RULES: Preserve the exact 9:16 vertical composition, exact positions, relative proportions, item count, EVERY individual item\'s exact color (never swap colors between adjacent tables or cake stands), and every printed illustration/character/text. Do NOT add, remove, or swap any item.'
+  'STRICT INVENTORY FIDELITY RULES: Preserve the exact 9:16 vertical composition, exact background room, exact positions, relative proportions, item count, EVERY individual item\'s exact color (never swap colors between adjacent tables or cake stands), and every printed illustration/character/text. Do NOT add, remove, or swap any item.'
 ].join('\n');
 
 export function sanitizeSceneContext(rawContext) {

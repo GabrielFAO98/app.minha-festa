@@ -40,8 +40,14 @@ function isPlushToy(el: SceneElement): boolean {
   return /pel[uú]cia|plush|bichinho|ursinho/i.test(name);
 }
 
+function isNeonSign(el: SceneElement): boolean {
+  const name = (el.name || '').toLowerCase();
+  const type = String(el.type || '').toLowerCase();
+  return /\b(neon|led)\b/i.test(name) || type.includes('neon');
+}
+
 function isMdfDisplay(el: SceneElement): boolean {
-  if (isPlushToy(el)) return false;
+  if (isPlushToy(el) || isNeonSign(el)) return false;
   const name = (el.name || '').toLowerCase();
   return el.category === 'displays' || el.type === 'display' || /display/i.test(name);
 }
@@ -92,6 +98,13 @@ export function buildSceneRealismContext(
       hasPlushToys = true;
       lines.push(
         `- 3D STUFFED PLUSH TOY at ${zone}: "${name}" — KEEP as a real 3D soft stuffed plush toy with exact same animal species, pose, and colors. NEVER flatten into an MDF cutout display.`
+      );
+      continue;
+    }
+
+    if (isNeonSign(el)) {
+      lines.push(
+        `- GLOWING LED NEON SIGN at ${zone}: "${name}" — MUST render as a real illuminated LED neon tube mounted on clear acrylic, actively emitting a bright warm golden-white glow halo onto the panel behind it. NEVER turn it into flat matte white lettering.`
       );
       continue;
     }

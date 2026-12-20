@@ -354,8 +354,17 @@ export class CanvasEngine {
       if (layer) {
         layer.scale({ x: finalScale, y: finalScale });
         layer.position({ x: finalPosX, y: finalPosY });
-        layer.batchDraw();
       }
+    });
+
+    // Recalcula o Transformer e reposiciona os 4 botões de canto/mover no novo nível de zoom
+    if (this.transformer && this.transformer.nodes().length > 0) {
+      this.transformer.forceUpdate();
+      this.updateCornerActionButtons();
+    }
+
+    [this.bgLayer, this.decorLayer, this.uiLayer].forEach((layer) => {
+      layer?.batchDraw();
     });
 
     if (this.onZoomChange) {

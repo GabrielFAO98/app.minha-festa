@@ -8,9 +8,9 @@ export const LIGHTING_PRESET_OPTIONS: ReadonlyArray<{
   description: string;
 }> = [
   {
-    id: 'warm_hall',
-    label: 'Festa à Noite',
-    description: 'Luz amarelada e aconchegante de salão, destacando o brilho dos balões e do neon.'
+    id: 'clean_studio',
+    label: 'Foto Neutra',
+    description: 'Luz branca equilibrada (estilo catálogo), mantendo as cores mais fiéis ao real.'
   },
   {
     id: 'natural_day',
@@ -18,9 +18,9 @@ export const LIGHTING_PRESET_OPTIONS: ReadonlyArray<{
     description: 'Luz clara de dia ou janela aberta, com sombras suaves e clima leve.'
   },
   {
-    id: 'clean_studio',
-    label: 'Foto Neutra',
-    description: 'Luz branca equilibrada (estilo catálogo), mantendo as cores mais fiéis ao real.'
+    id: 'warm_hall',
+    label: 'Festa à Noite',
+    description: 'Luz amarelada e aconchegante de salão, destacando o brilho dos balões e do neon.'
   }
 ];
 
@@ -140,6 +140,17 @@ export function buildSceneRealismContext(
         .join(', ');
       lines.push(
         `- STRAIGHT PLEATED TABLE at ${zone}: "${name}"${colorNote ? ` (${colorNote})` : ''} — preserve the crisp straight rectangular top edge and neat vertical pleats.`
+      );
+      continue;
+    }
+
+    if (
+      String(el.type || '').startsWith('panel_') &&
+      !el.customCoverUrl &&
+      mainColor
+    ) {
+      lines.push(
+        `- RIGID SOLID PANEL at ${zone}: "${name}" (exact matte color ${mainColor}) — render as a flat, smooth, rigid painted MDF panel keeping this EXACT shade (${mainColor}); NEVER darken its hue and NEVER add vertical curtain/fabric wrinkles.`
       );
       continue;
     }

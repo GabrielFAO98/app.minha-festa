@@ -100,7 +100,7 @@ export class ExportModal {
     this.originalDataUrl = null;
     this.realisticDataUrl = null;
     this.activeMode = 'original';
-    this.lightingPreset = 'warm_hall';
+    this.lightingPreset = 'clean_studio';
     this.currentSceneElements = [];
     this.currentSceneHash = '';
     this.isGeneratingAi = false;
@@ -500,6 +500,10 @@ export class ExportModal {
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || !payload?.realisticDataUrl) {
         throw new Error(payload?.error || 'Não foi possível gerar a imagem realista.');
+      }
+
+      if (payload?.usage) {
+        console.info('[Decoraly IA Realismo] Consumo da geração:', payload.usage);
       }
 
       await this.saveCachedRealism(targetCacheKey, payload.realisticDataUrl);

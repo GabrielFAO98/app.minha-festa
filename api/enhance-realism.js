@@ -36,8 +36,8 @@ export function sanitizeSceneContext(rawContext) {
   return cleaned.length > MAX_SCENE_CONTEXT_CHARS ? cleaned.slice(0, MAX_SCENE_CONTEXT_CHARS) : cleaned;
 }
 
-export function buildRealismPrompt({ lightingPreset = 'warm_hall', sceneContext = '' } = {}) {
-  const lightingText = LIGHTING_PRESET_PROMPTS[lightingPreset] || LIGHTING_PRESET_PROMPTS.warm_hall;
+export function buildRealismPrompt({ lightingPreset = 'clean_studio', sceneContext = '' } = {}) {
+  const lightingText = LIGHTING_PRESET_PROMPTS[lightingPreset] || LIGHTING_PRESET_PROMPTS.clean_studio;
   const safeContext = sanitizeSceneContext(sceneContext);
 
   const sections = [BASE_REALISM_RULES, '', lightingText];
@@ -442,10 +442,22 @@ export default async function handler(req, res) {
 
     const outMimeType = inline.mimeType || inline.mime_type || 'image/png';
     const realisticDataUrl = `data:${outMimeType};base64,${inline.data}`;
+    const rawUsage = data?.usageMetadata || null;
+    const usage = rawUsage
+      ? {
+          model: activeModel,
+          promptTokens: rawUsage.promptTokenCount ?? null,
+          outputTokens: rawUsage.candidatesTokenCount ?? null,
+          totalTokens: rawUsage.totalTokenCount ?? null
+        }
+      : { model: activeModel };
+
+    console.info('[enhance-realism] Geração concluída:', JSON.stringify(usage));
 
     sendJson(res, 200, {
       realisticDataUrl,
-      mimeType: outMimeType
+      mimeType: outMimeType,
+      usage
     });
   } catch (err) {
     console.error('Erro ao conectar com a API do Gemini:', err);

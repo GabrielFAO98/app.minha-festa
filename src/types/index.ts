@@ -127,11 +127,11 @@ export interface ProjectData {
     volumeLevel?: 'enxuto' | 'padrao' | 'cheio';
     selectedTemplateId?: string;
   };
-  wallTextureUrl?: string;
-  floorTextureUrl?: string;
+  wallTextureUrl?: string | null;
+  floorTextureUrl?: string | null;
   wallTexture?: string;
   floorTexture?: string;
-  bgImageUrl?: string;
+  bgImageUrl?: string | null;
   updatedAt: number;
   createdAt?: number;
   thumbnailUrl?: string;

@@ -172,6 +172,42 @@
 
       <main class="projects-screen-body">
         <div id="projects-screen-grid" class="projects-grid"></div>
+        <details class="projects-backup-disclosure">
+          <summary class="projects-backup-summary">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+            </svg>
+            <span>Cópia de segurança (trocar de celular ou proteger dados)</span>
+            <svg class="projects-backup-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </summary>
+          <div class="projects-backup-bar">
+            <div class="projects-backup-copy">
+              <span class="projects-backup-title">Por enquanto, seus projetos ficam salvos só neste aparelho</span>
+              <span id="projects-backup-status" class="projects-backup-subtitle">Para não perder nada se trocar de celular, toque em "Guardar cópia" e envie o arquivo baixado para você mesma no WhatsApp ou Google Drive.</span>
+            </div>
+            <div class="projects-backup-actions">
+              <button type="button" id="btn-projects-export-backup" class="btn-backup-outline">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                  <polyline points="7 10 12 15 17 10"></polyline>
+                  <line x1="12" y1="15" x2="12" y2="3"></line>
+                </svg>
+                <span>Guardar cópia</span>
+              </button>
+              <button type="button" id="btn-projects-import-backup" class="btn-backup-outline">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                  <polyline points="17 8 12 3 7 8"></polyline>
+                  <line x1="12" y1="3" x2="12" y2="15"></line>
+                </svg>
+                <span>Recuperar cópia</span>
+              </button>
+              <input type="file" id="input-projects-import-backup" accept=".json,.decoraly.json,application/json" style="display: none;" />
+            </div>
+          </div>
+        </details>
       </main>
     </div>
   </div>

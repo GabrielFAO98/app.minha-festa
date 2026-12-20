@@ -387,7 +387,10 @@ export class ExportModal {
       const jpegDataUrl = await this.convertToUploadJpeg(this.originalDataUrl);
       const response = await fetch('/api/enhance-realism', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Decoraly-Client': 'web'
+        },
         body: JSON.stringify({
           imageBase64: jpegDataUrl,
           mimeType: 'image/jpeg'

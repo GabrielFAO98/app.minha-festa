@@ -1,6 +1,8 @@
 // Gerenciador de Projetos: Tela Exclusiva de Cenários e Modal de Salvar
 import { getAllProjects, getScenarioProjects, saveProject, deleteProject } from '../core/db';
+import { downloadBackupFile, parseAndValidateBackup, importBackupPayload } from '../core/backup-service';
 import { CanvasEngine, DEFAULT_SCENARIO_BG } from '../core/canvas-engine';
+import { renameModal } from './rename-modal';
 import type { ConfirmModal } from './confirm-modal';
 import type { ProjectData } from '../types';
 
@@ -22,6 +24,10 @@ export class ProjectsModal {
   projectsCountEl: HTMLElement | null;
   btnProjectsBack: HTMLElement | null;
   btnProjectsNewScene: HTMLElement | null;
+  btnExportBackup: HTMLButtonElement | null;
+  btnImportBackup: HTMLButtonElement | null;
+  inputImportBackup: HTMLInputElement | null;
+  backupStatusEl: HTMLElement | null;
 
   // Modal para Salvar Cenário Atual (Renomeação Manual)
   saveModalEl: HTMLElement | null;
@@ -36,8 +42,9 @@ export class ProjectsModal {
 
   onProjectLoaded?: (() => void) | null;
   onOpenBalloonProject?: ((project: ProjectData) => void) | null;
-  onExitRequested?: (() => void) | null;
-  private openedFromStudio = false;
+  onExitRequested?: ((returnToStudio: boolean) => void) | null;
+  onDataRestored?: (() => void) | null;
+  openedFromStudio = false;
 
   constructor(canvasEngine: CanvasEngine, confirmModal: ConfirmModal) {
     this.canvasEngine = canvasEngine;
@@ -52,6 +59,10 @@ export class ProjectsModal {
     this.projectsCountEl = document.getElementById('projects-screen-count');
     this.btnProjectsBack = document.getElementById('btn-projects-back');
     this.btnProjectsNewScene = document.getElementById('btn-projects-new-scene');
+    this.btnExportBackup = document.getElementById('btn-projects-export-backup') as HTMLButtonElement | null;
+    this.btnImportBackup = document.getElementById('btn-projects-import-backup') as HTMLButtonElement | null;
+    this.inputImportBackup = document.getElementById('input-projects-import-backup') as HTMLInputElement | null;
+    this.backupStatusEl = document.getElementById('projects-backup-status');
 
     // Modal Salvar
     this.saveModalEl = document.getElementById('save-project-modal');
@@ -82,6 +93,23 @@ export class ProjectsModal {
       await this.createNewProject();
     });
 
+    // Tela de Projetos: Exportar e Restaurar Backup Local
+    this.btnExportBackup?.addEventListener('click', async () => {
+      await this.handleExportBackup();
+    });
+
+    this.btnImportBackup?.addEventListener('click', () => {
+      this.inputImportBackup?.click();
+    });
+
+    this.inputImportBackup?.addEventListener('change', async (e) => {
+      const input = e.target as HTMLInputElement;
+      const file = input.files?.[0];
+      input.value = '';
+      if (!file) return;
+      await this.handleImportBackupFile(file);
+    });
+
     // Modal Salvar: Fechar
     this.btnCloseSave?.addEventListener('click', () => this.closeSaveModal(false));
     this.saveModalEl?.addEventListener('click', (e) => {
@@ -109,11 +137,6 @@ export class ProjectsModal {
           this.closeProjectsScreen();
         }
       }
-    });
-
-    // Header: Botão Projetos
-    this.btnHeaderProjects?.addEventListener('click', () => {
-      this.openProjectsScreen(true);
     });
 
     // Header: Renomear Cenário Atual (Ícone de Lápis)
@@ -156,9 +179,9 @@ export class ProjectsModal {
         title: this.currentProjectTitle || 'Novo Cenário',
         projectType: 'scenario',
         elements: elements,
-        wallTextureUrl: this.canvasEngine.wallTextureUrl,
-        floorTextureUrl: this.canvasEngine.floorTextureUrl,
-        bgImageUrl: this.canvasEngine.bgImageUrl || DEFAULT_SCENARIO_BG,
+        wallTextureUrl: this.canvasEngine.wallTextureUrl ?? null,
+        floorTextureUrl: this.canvasEngine.floorTextureUrl ?? null,
+        bgImageUrl: this.canvasEngine.bgImageUrl ?? null,
         ...(thumb ? { thumbnailUrl: thumb } : {})
       });
 
@@ -197,12 +220,16 @@ export class ProjectsModal {
   // Renomeação Direta sob Demanda (acionada pelo ícone de lápis)
   async promptRenameCurrentProject(): Promise<void> {
     const currentName = this.currentProjectTitle || 'Novo Cenário';
-    const newName = window.prompt('Digite o nome do cenário:', currentName);
-    if (!newName || !newName.trim() || newName.trim() === currentName) {
+    const result = await renameModal.prompt({
+      mode: 'rename-only',
+      itemType: 'cenário',
+      currentTitle: currentName
+    });
+    if (result.action !== 'rename' || !result.title.trim() || result.title.trim() === currentName) {
       return;
     }
 
-    const cleanTitle = newName.trim();
+    const cleanTitle = result.title.trim();
     this.currentProjectTitle = cleanTitle;
     this.hasCustomName = true;
     if (this.titleDisplay) {
@@ -219,9 +246,9 @@ export class ProjectsModal {
         title: cleanTitle,
         projectType: 'scenario',
         elements: this.canvasEngine.getSceneElements(),
-        wallTextureUrl: this.canvasEngine.wallTextureUrl,
-        floorTextureUrl: this.canvasEngine.floorTextureUrl,
-        bgImageUrl: this.canvasEngine.bgImageUrl || undefined,
+        wallTextureUrl: this.canvasEngine.wallTextureUrl ?? null,
+        floorTextureUrl: this.canvasEngine.floorTextureUrl ?? null,
+        bgImageUrl: this.canvasEngine.bgImageUrl ?? null,
         thumbnailUrl: this.canvasEngine.exportThumbnailImage(360)
       });
       this.hasEverBeenSaved = true;
@@ -254,9 +281,13 @@ export class ProjectsModal {
     this.projectsScreenEl?.focus();
   }
 
-  closeProjectsScreen(): void {
+  hideProjectsScreen(): void {
     this.projectsScreenEl?.classList.add('hidden');
-    this.onExitRequested?.();
+  }
+
+  closeProjectsScreen(): void {
+    this.hideProjectsScreen();
+    this.onExitRequested?.(this.openedFromStudio);
   }
 
   isProjectsScreenOpen(): boolean {
@@ -363,14 +394,18 @@ export class ProjectsModal {
       card.querySelector('.btn-proj-rename')?.addEventListener('click', async (e) => {
         e.stopPropagation();
         const currentName = proj.title || 'Novo Cenário';
-        const newName = window.prompt('Digite o novo nome do cenário:', currentName);
-        if (!newName || !newName.trim() || newName.trim() === currentName) {
+        const result = await renameModal.prompt({
+          mode: 'rename-only',
+          itemType: 'cenário',
+          currentTitle: currentName
+        });
+        if (result.action !== 'rename' || !result.title.trim() || result.title.trim() === currentName) {
           return;
         }
 
-        const cleanTitle = newName.trim();
+        const cleanTitle = result.title.trim();
         await saveProject({
-          ...proj,
+          id: proj.id,
           title: cleanTitle
         });
 
@@ -419,14 +454,14 @@ export class ProjectsModal {
   async handleOpenProject(proj: ProjectData): Promise<void> {
     try {
       if (proj.projectType === 'balloon') {
-        this.closeProjectsScreen();
+        this.hideProjectsScreen();
         this.onOpenBalloonProject?.(proj);
         return;
       }
 
       // Se o projeto clicado já é o que está ativo, apenas entra diretamente
       if (this.currentProjectId === proj.id) {
-        this.closeProjectsScreen();
+        this.hideProjectsScreen();
         this.onProjectLoaded?.();
         this.canvasEngine.fitToView();
         return;
@@ -473,7 +508,7 @@ export class ProjectsModal {
 
       this.canvasEngine.saveSnapshot();
       this.markClean();
-      this.closeProjectsScreen();
+      this.hideProjectsScreen();
 
       this.onProjectLoaded?.();
       this.canvasEngine.fitToView();
@@ -507,7 +542,7 @@ export class ProjectsModal {
 
     this.canvasEngine.saveSnapshot();
     this.markClean();
-    this.closeProjectsScreen();
+    this.hideProjectsScreen();
 
     this.onProjectLoaded?.();
     this.canvasEngine.fitToView();
@@ -554,9 +589,9 @@ export class ProjectsModal {
       title: this.currentProjectTitle,
       projectType: 'scenario',
       elements: elements,
-      wallTextureUrl: this.canvasEngine.wallTextureUrl,
-      floorTextureUrl: this.canvasEngine.floorTextureUrl,
-      bgImageUrl: this.canvasEngine.bgImageUrl || undefined,
+      wallTextureUrl: this.canvasEngine.wallTextureUrl ?? null,
+      floorTextureUrl: this.canvasEngine.floorTextureUrl ?? null,
+      bgImageUrl: this.canvasEngine.bgImageUrl ?? null,
       thumbnailUrl: thumb
     });
 
@@ -581,9 +616,9 @@ export class ProjectsModal {
       title: title,
       projectType: 'scenario',
       elements: elements,
-      wallTextureUrl: this.canvasEngine.wallTextureUrl,
-      floorTextureUrl: this.canvasEngine.floorTextureUrl,
-      bgImageUrl: this.canvasEngine.bgImageUrl || undefined,
+      wallTextureUrl: this.canvasEngine.wallTextureUrl ?? null,
+      floorTextureUrl: this.canvasEngine.floorTextureUrl ?? null,
+      bgImageUrl: this.canvasEngine.bgImageUrl ?? null,
       thumbnailUrl: thumb
     });
 
@@ -599,5 +634,81 @@ export class ProjectsModal {
     this.markClean();
     this.closeSaveModal(true);
     return true;
+  }
+
+  private setBackupStatus(text: string, tone: 'neutral' | 'success' | 'error' = 'neutral'): void {
+    if (!this.backupStatusEl) return;
+    this.backupStatusEl.textContent = text;
+    this.backupStatusEl.classList.remove('is-success', 'is-error');
+    if (tone === 'success') this.backupStatusEl.classList.add('is-success');
+    if (tone === 'error') this.backupStatusEl.classList.add('is-error');
+  }
+
+  private async handleExportBackup(): Promise<void> {
+    if (this.btnExportBackup) this.btnExportBackup.disabled = true;
+    try {
+      const payload = await downloadBackupFile();
+      const { projects, customItems, customCovers } = payload.data;
+      this.setBackupStatus(
+        `Cópia salva na pasta Downloads (${projects.length} projeto(s), ${customItems.length} peça(s) e ${customCovers.length} estampa(s)). Dica: envie esse arquivo para você mesma no WhatsApp ou Google Drive.`,
+        'success'
+      );
+    } catch (err: any) {
+      console.error('Erro ao exportar backup:', err);
+      this.setBackupStatus('Não foi possível criar a cópia agora. Tente novamente.', 'error');
+    } finally {
+      if (this.btnExportBackup) this.btnExportBackup.disabled = false;
+    }
+  }
+
+  private async handleImportBackupFile(file: File): Promise<void> {
+    if (this.btnImportBackup) this.btnImportBackup.disabled = true;
+    try {
+      const text = await file.text();
+      const payload = parseAndValidateBackup(text);
+      const { projects, customItems, customCovers } = payload.data;
+      const dateLabel = new Date(payload.exportedAt).toLocaleDateString('pt-BR');
+
+      const choice = await this.confirmModal.promptUnsaved({
+        title: 'Recuperar Cópia de Segurança',
+        message: `Encontramos a cópia de ${dateLabel} com ${projects.length} projeto(s), ${customItems.length} peça(s) própria(s) e ${customCovers.length} estampa(s). Recomendamos juntar para não apagar o que você já tem aqui.`,
+        saveLabel: 'Juntar com os atuais (Recomendado)',
+        discardLabel: 'Trocar tudo pela cópia',
+        cancelLabel: 'Cancelar'
+      });
+
+      if (choice === 'cancel') return;
+
+      const mode = choice === 'discard' ? 'replace' : 'merge';
+      const result = await importBackupPayload(payload, mode);
+
+      if (mode === 'replace') {
+        this.currentProjectId = null;
+        this.currentProjectTitle = 'Novo Cenário';
+        this.hasCustomName = false;
+        this.hasEverBeenSaved = false;
+        this.isDirty = false;
+        if (this.titleDisplay) this.titleDisplay.textContent = 'Novo Cenário';
+      }
+
+      await this.renderProjectsGrid();
+      this.onDataRestored?.();
+
+      const totalRestored = result.projectsImported + result.itemsImported + result.coversImported;
+      this.setBackupStatus(
+        totalRestored === 0 && result.skipped > 0
+          ? 'Tudo que estava na cópia já está salvo neste aparelho.'
+          : `Pronto! Recuperamos ${result.projectsImported} projeto(s), ${result.itemsImported} peça(s) e ${result.coversImported} estampa(s).`,
+        'success'
+      );
+    } catch (err: any) {
+      console.error('Erro ao restaurar backup:', err);
+      this.setBackupStatus(
+        'Esse arquivo não parece ser uma cópia válida do Decoraly. Escolha o arquivo salvo anteriormente pelo app.',
+        'error'
+      );
+    } finally {
+      if (this.btnImportBackup) this.btnImportBackup.disabled = false;
+    }
   }
 }

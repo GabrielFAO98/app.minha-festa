@@ -200,25 +200,28 @@ export async function getProject(id: string): Promise<ProjectData | undefined> {
 }
 
 export async function saveProject(projectData: Partial<ProjectData>): Promise<ProjectData> {
-  const isBalloon = projectData.projectType === 'balloon';
+  const existing = projectData.id ? await db.projects.get(projectData.id) : undefined;
+  const projectType = projectData.projectType ?? existing?.projectType ?? 'scenario';
+  const isBalloon = projectType === 'balloon';
   const defaultTitle = isBalloon ? 'Novo Arranjo' : 'Novo Cenário';
   const prefix = isBalloon ? 'bal-' : 'proj-';
   const projectId = projectData.id || (prefix + Date.now());
+  const now = Date.now();
 
   const project: ProjectData = {
     id: projectId,
-    title: projectData.title || defaultTitle,
-    clientName: projectData.clientName || '',
-    projectType: projectData.projectType || 'scenario',
-    notes: projectData.notes || '',
-    elements: projectData.elements || [],
-    balloonData: projectData.balloonData,
-    wallTextureUrl: projectData.wallTextureUrl,
-    floorTextureUrl: projectData.floorTextureUrl,
-    bgImageUrl: projectData.bgImageUrl,
-    thumbnailUrl: projectData.thumbnailUrl,
-    updatedAt: Date.now(),
-    createdAt: projectData.createdAt || Date.now()
+    title: projectData.title !== undefined ? projectData.title : (existing?.title || defaultTitle),
+    clientName: projectData.clientName !== undefined ? projectData.clientName : (existing?.clientName || ''),
+    projectType,
+    notes: projectData.notes !== undefined ? projectData.notes : (existing?.notes || ''),
+    elements: projectData.elements !== undefined ? projectData.elements : (existing?.elements || []),
+    balloonData: projectData.balloonData !== undefined ? projectData.balloonData : existing?.balloonData,
+    wallTextureUrl: projectData.wallTextureUrl !== undefined ? projectData.wallTextureUrl : existing?.wallTextureUrl,
+    floorTextureUrl: projectData.floorTextureUrl !== undefined ? projectData.floorTextureUrl : existing?.floorTextureUrl,
+    bgImageUrl: projectData.bgImageUrl !== undefined ? projectData.bgImageUrl : existing?.bgImageUrl,
+    thumbnailUrl: projectData.thumbnailUrl !== undefined ? projectData.thumbnailUrl : existing?.thumbnailUrl,
+    updatedAt: now,
+    createdAt: existing?.createdAt ?? projectData.createdAt ?? now
   };
   await db.projects.put(project);
   return project;

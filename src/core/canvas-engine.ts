@@ -17,6 +17,7 @@ import { generateOrganicBeanTableSVG, generateOrganicBeanTabletopOnlySVG, genera
 export const DEFAULT_SCENARIO_BG = '/cenarios/cenario-boiserie-madeira.jpg';
 import { generateBalloonArchDataUrl } from './balloon-generator';
 import { getItemCustomizationMode, generateModularSvgDataUrl } from './modular-svg-generator';
+import { SceneHistoryManager, resolveRestoredSelectionId } from './canvas/history-manager';
 
 import type { PresetItem, SceneElement } from '../types';
 
@@ -57,8 +58,7 @@ export class CanvasEngine {
   floorTextureUrl: string;
   bgImageUrl: string | null;
 
-  undoStack: string[];
-  redoStack: string[];
+  private history: SceneHistoryManager;
   maxHistory: number;
   isRestoringState: boolean;
 
@@ -161,9 +161,8 @@ export class CanvasEngine {
     this.floorTextureUrl = '';
     this.bgImageUrl = DEFAULT_SCENARIO_BG;
 
-    this.undoStack = [];
-    this.redoStack = [];
     this.maxHistory = typeof window !== 'undefined' && window.innerWidth <= 900 ? 18 : 35;
+    this.history = new SceneHistoryManager(this.maxHistory);
     this.isRestoringState = false;
 
     this.zoomLevel = 1;
@@ -4046,15 +4045,8 @@ export class CanvasEngine {
       bgImageUrl: this.bgImageUrl
     });
 
-    const lastSnapshot = this.undoStack[this.undoStack.length - 1];
-    if (lastSnapshot === currentSnapshot) return;
+    if (!this.history.push(currentSnapshot)) return;
 
-    this.undoStack.push(currentSnapshot);
-    if (this.undoStack.length > this.maxHistory) {
-      this.undoStack.shift();
-    }
-
-    this.redoStack = [];
     this.notifyHistoryChange();
     this.onSceneChange?.();
   }
@@ -4064,19 +4056,17 @@ export class CanvasEngine {
 
     // Preserva o ID do elemento atualmente selecionado antes de desfazer
     const currentlySelectedId = this.selectedNode?.getAttr('itemMeta')?.instanceId || this.selectedNode?.id() || null;
+    const previousState = this.history.undo();
+    if (!previousState) return;
 
-    const currentState = this.undoStack.pop()!;
-    this.redoStack.push(currentState);
-
-    const previousState = this.undoStack[this.undoStack.length - 1];
     await this.restoreSnapshot(previousState, currentlySelectedId);
   }
 
   async redo() {
     if (!this.canRedo()) return;
 
-    const nextState = this.redoStack.pop()!;
-    this.undoStack.push(nextState);
+    const nextState = this.history.redo();
+    if (!nextState) return;
 
     await this.restoreSnapshot(nextState);
   }
@@ -4097,21 +4087,11 @@ export class CanvasEngine {
       }
 
       const elements: SceneElement[] = data.elements || [];
-      let targetId: string | null = null;
-
-      // 1. Se o elemento que o usuário estava editando ainda existe no estado restaurado, mantém a seleção nele!
-      if (
-        preferredSelectionId &&
-        elements.some((e) => e.instanceId === preferredSelectionId || (e as any).id === preferredSelectionId)
-      ) {
-        targetId = preferredSelectionId;
-      } else if (
-        data.selectedInstanceId &&
-        elements.some((e) => e.instanceId === data.selectedInstanceId || (e as any).id === data.selectedInstanceId)
-      ) {
-        // 2. Senão, restaura o elemento que estava selecionado no snapshot restaurado
-        targetId = data.selectedInstanceId;
-      }
+      const targetId = resolveRestoredSelectionId(
+        elements,
+        preferredSelectionId,
+        data.selectedInstanceId || null
+      );
 
       await this.loadSceneElements(elements, targetId);
     } finally {
@@ -4121,11 +4101,11 @@ export class CanvasEngine {
   }
 
   canUndo() {
-    return this.undoStack.length > 1;
+    return this.history.canUndo();
   }
 
   canRedo() {
-    return this.redoStack.length > 0;
+    return this.history.canRedo();
   }
 
   notifyHistoryChange() {

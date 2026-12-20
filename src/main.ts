@@ -14,7 +14,7 @@ import { renameModal } from './ui/rename-modal';
 import { ProjectsModal } from './ui/projects-modal';
 import { DesktopStudio } from './ui/desktop-studio';
 import { HomeScreen } from './ui/home-screen';
-import { BalloonStudioModal } from './ui/balloon-studio-modal';
+import type { BalloonStudioModal } from './ui/balloon-studio-modal';
 
 async function bootstrap() {
   const splashStartTime = Date.now();
@@ -41,47 +41,65 @@ async function bootstrap() {
   let bottomDock: BottomDock | null = null;
   let desktopStudio: DesktopStudio | null = null;
 
-  // 4. Inicializar Estúdio de Balões com callbacks integrados
-  const balloonStudioModal = new BalloonStudioModal(
-    async (newItem) => {
-      // Callback: Inserir no Cenário
-      if (balloonStudioModal.openedFromScenario) {
-        await canvasEngine.addItem(newItem);
-        screenManager.navigateTo('scenario');
-        canvasEngine.fitToView();
-      } else {
-        // Veio da Home: Inicia novo cenário com este arranjo
-        projectsModal.executeNewProject();
-        await canvasEngine.addItem(newItem);
-        screenManager.navigateTo('scenario');
-        canvasEngine.fitToView();
-      }
+  // 4. Carregamento sob demanda do Estúdio de Balões (mantém a abertura inicial leve)
+  let balloonStudioModal: BalloonStudioModal | null = null;
+  let balloonStudioLoader: Promise<BalloonStudioModal> | null = null;
 
-      if (bottomDock) {
-        bottomDock.invalidateCustomItemsCache();
-        if (bottomDock.activeTab === 'my-items') {
-          await bottomDock.renderMyItemsTab(true);
-        }
-      }
-      if (desktopStudio) {
-        desktopStudio.renderCatalogContent();
-      }
-    },
-    async (_savedItem) => {
-      // Callback: Apenas Salvo no Acervo
-      if (bottomDock) {
-        bottomDock.invalidateCustomItemsCache();
-        if (bottomDock.activeTab === 'my-items') {
-          await bottomDock.renderMyItemsTab(true);
-        }
-      }
-      if (desktopStudio) {
-        desktopStudio.renderCatalogContent();
-      }
+  const getBalloonStudioModal = (): Promise<BalloonStudioModal> => {
+    if (balloonStudioModal) return Promise.resolve(balloonStudioModal);
+    if (!balloonStudioLoader) {
+      balloonStudioLoader = import('./ui/balloon-studio-modal')
+        .then(({ BalloonStudioModal: BalloonStudioModalClass }) => {
+          const instance = new BalloonStudioModalClass(
+            async (newItem) => {
+              // Callback: Inserir no Cenário
+              if (instance.openedFromScenario) {
+                await canvasEngine.addItem(newItem);
+                screenManager.navigateTo('scenario');
+                canvasEngine.fitToView();
+              } else {
+                // Veio da Home: Inicia novo cenário com este arranjo
+                projectsModal.executeNewProject();
+                await canvasEngine.addItem(newItem);
+                screenManager.navigateTo('scenario');
+                canvasEngine.fitToView();
+              }
+
+              if (bottomDock) {
+                bottomDock.invalidateCustomItemsCache();
+                if (bottomDock.activeTab === 'my-items') {
+                  await bottomDock.renderMyItemsTab(true);
+                }
+              }
+              if (desktopStudio) {
+                desktopStudio.renderCatalogContent();
+              }
+            },
+            async (_savedItem) => {
+              // Callback: Apenas Salvo no Acervo
+              if (bottomDock) {
+                bottomDock.invalidateCustomItemsCache();
+                if (bottomDock.activeTab === 'my-items') {
+                  await bottomDock.renderMyItemsTab(true);
+                }
+              }
+              if (desktopStudio) {
+                desktopStudio.renderCatalogContent();
+              }
+            }
+          );
+
+          balloonStudioModal = instance;
+          (window as any).balloonStudioModalInstance = instance;
+          return instance;
+        })
+        .catch((err) => {
+          balloonStudioLoader = null;
+          throw err;
+        });
     }
-  );
-
-  (window as any).balloonStudioModalInstance = balloonStudioModal;
+    return balloonStudioLoader;
+  };
 
   // 5. Gerenciador de Telas (Screen Manager) com controle rigoroso de estado
   let isExitingScreen = false;
@@ -93,7 +111,7 @@ async function bootstrap() {
         if (fromScreen === 'scenario') {
           return await projectsModal.requestExit();
         }
-        if (fromScreen === 'balloon-studio') {
+        if (fromScreen === 'balloon-studio' && balloonStudioModal) {
           return await balloonStudioModal.requestExit();
         }
         return true;
@@ -256,8 +274,9 @@ async function bootstrap() {
   const btnHeaderBalloonStudio = document.getElementById('btn-header-balloon-studio');
 
   // Abre o Estúdio a partir do Cenário (marcando fromScenario: true)
-  btnHeaderBalloonStudio?.addEventListener('click', () => {
-    balloonStudioModal.open({
+  btnHeaderBalloonStudio?.addEventListener('click', async () => {
+    const studio = await getBalloonStudioModal();
+    studio.open({
       fromScenario: true,
       onExit: () => screenManager.forceNavigateTo('scenario')
     });
@@ -342,8 +361,9 @@ async function bootstrap() {
       projectsModal.openProjectsScreen(false);
       screenManager.navigateTo('projects');
     },
-    onOpenBalloonStudio: () => {
-      balloonStudioModal.open({
+    onOpenBalloonStudio: async () => {
+      const studio = await getBalloonStudioModal();
+      studio.open({
         fromScenario: false,
         onExit: () => screenManager.forceNavigateTo('home')
       });
@@ -363,8 +383,9 @@ async function bootstrap() {
     canvasEngine.fitToView();
   };
 
-  projectsModal.onOpenBalloonProject = (balloonProj) => {
-    balloonStudioModal.open({
+  projectsModal.onOpenBalloonProject = async (balloonProj) => {
+    const studio = await getBalloonStudioModal();
+    studio.open({
       projectToLoad: balloonProj,
       fromScenario: false,
       onExit: () => screenManager.forceNavigateTo('projects')
@@ -372,8 +393,20 @@ async function bootstrap() {
     screenManager.navigateTo('balloon-studio');
   };
 
-  projectsModal.onExitRequested = () => {
-    screenManager.navigateTo('home');
+  projectsModal.onExitRequested = (returnToStudio) => {
+    screenManager.navigateTo(returnToStudio ? 'scenario' : 'home');
+  };
+
+  projectsModal.onDataRestored = () => {
+    if (bottomDock) {
+      bottomDock.invalidateCustomItemsCache();
+      if (bottomDock.activeTab === 'my-items') {
+        void bottomDock.renderMyItemsTab(true);
+      }
+    }
+    if (desktopStudio) {
+      desktopStudio.renderCatalogContent();
+    }
   };
 
   const SCENARIO_RECOVERY_KEY = 'decoraly_scenario_recovery_v1';
@@ -508,7 +541,7 @@ async function bootstrap() {
 
     // 2. Se o Estúdio de Balões estiver aberto, delega navegação com autosave/renomear
     if (screenManager.activeScreen === 'balloon-studio') {
-      const handled = balloonStudioModal.handleBackNavigation();
+      const handled = balloonStudioModal ? balloonStudioModal.handleBackNavigation() : false;
       if (!handled) {
         screenManager.navigateTo('home');
       }
@@ -533,10 +566,9 @@ async function bootstrap() {
       return;
     }
 
-    // 5. Se estiver na tela de projetos, volta para a home
+    // 5. Se estiver na tela de projetos, volta para a tela de origem (estúdio ou home)
     if (screenManager.activeScreen === 'projects') {
       projectsModal.closeProjectsScreen();
-      screenManager.navigateTo('home');
       return;
     }
 
@@ -555,7 +587,7 @@ async function bootstrap() {
     if (screenManager.activeScreen === 'scenario') {
       saveScenarioRecoveryMarker(false);
     }
-    if (projectsModal.hasUnsavedChanges() || balloonStudioModal.isDirty) {
+    if (projectsModal.hasUnsavedChanges() || Boolean(balloonStudioModal?.isDirty)) {
       e.preventDefault();
       e.returnValue = '';
     }

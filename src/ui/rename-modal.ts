@@ -13,6 +13,9 @@ export interface RenamePromptOptions {
   message?: string;
   currentTitle: string;
   itemType?: 'cenário' | 'arranjo';
+  mode?: 'exit' | 'rename-only';
+  saveLabel?: string;
+  cancelLabel?: string;
 }
 
 export class RenameModal {
@@ -145,10 +148,17 @@ export class RenameModal {
       this.currentTitle = options.currentTitle || (options.itemType === 'arranjo' ? 'Novo Arranjo' : 'Novo Cenário');
 
       const isArranjo = options.itemType === 'arranjo';
-      const defaultHeaderTitle = isArranjo ? 'Arranjo Salvo' : 'Projeto Salvo';
-      const defaultMsg = isArranjo
-        ? 'Seu arranjo foi salvo automaticamente. Gostaria de renomear?'
-        : 'Seu projeto foi salvo automaticamente. Gostaria de renomear?';
+      const isRenameOnly = options.mode === 'rename-only';
+      const defaultHeaderTitle = isRenameOnly
+        ? (isArranjo ? 'Renomear Arranjo' : 'Renomear Cenário')
+        : (isArranjo ? 'Arranjo Salvo' : 'Projeto Salvo');
+      const defaultMsg = isRenameOnly
+        ? (isArranjo
+          ? 'Escolha um nome para identificar facilmente este arranjo.'
+          : 'Escolha um nome para identificar facilmente este cenário.')
+        : (isArranjo
+          ? 'Seu arranjo foi salvo automaticamente. Gostaria de renomear?'
+          : 'Seu projeto foi salvo automaticamente. Gostaria de renomear?');
 
       if (this.titleEl) {
         this.titleEl.textContent = options.title || defaultHeaderTitle;
@@ -156,6 +166,18 @@ export class RenameModal {
       if (this.messageEl) {
         this.messageEl.textContent = options.message || defaultMsg;
       }
+
+      const saveLabelSpan = this.btnSave?.querySelector('span');
+      if (saveLabelSpan) {
+        saveLabelSpan.textContent = options.saveLabel || (isRenameOnly ? 'Salvar Nome' : 'Salvar Nome e Sair');
+      }
+      if (this.btnKeep) {
+        this.btnKeep.style.display = isRenameOnly ? 'none' : 'flex';
+      }
+      if (this.btnCancel) {
+        this.btnCancel.textContent = options.cancelLabel || (isRenameOnly ? 'Cancelar' : 'Continuar Editando');
+      }
+
       if (this.inputEl) {
         this.inputEl.value = this.currentTitle;
         // ATENÇÃO: NÃO chamar focus() nem select() aqui para não subir o teclado virtual no mobile!

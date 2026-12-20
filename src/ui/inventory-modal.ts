@@ -5,6 +5,7 @@ import {
   optimizeUserUploadedImage
 } from '../core/image-optimizer';
 import { preloadBackgroundRemover, removeBackgroundLocalAI } from '../core/bg-remover';
+import { cutoutEditorModal } from './cutout-editor-modal';
 import type { PresetItem } from '../types';
 
 export class InventoryModal {
@@ -26,6 +27,7 @@ export class InventoryModal {
   bgProgressWrapEl: HTMLElement | null;
   bgProgressFillEl: HTMLElement | null;
   btnRemoveBgAi: HTMLButtonElement | null;
+  btnRefineCutout: HTMLButtonElement | null;
   btnRestoreOriginal: HTMLButtonElement | null;
 
   widthInputEl: HTMLInputElement | null;
@@ -34,6 +36,7 @@ export class InventoryModal {
 
   currentImageData: string | null;
   originalImageData: string | null;
+  untrimmedCutoutData: string | null;
   editingItemId: string | null;
   isProcessingBg: boolean;
   isSaving: boolean;
@@ -63,6 +66,7 @@ export class InventoryModal {
     this.bgProgressWrapEl = document.getElementById('bg-removal-progress-wrap');
     this.bgProgressFillEl = document.getElementById('bg-removal-progress-fill');
     this.btnRemoveBgAi = document.getElementById('btn-remove-bg-ai') as HTMLButtonElement | null;
+    this.btnRefineCutout = document.getElementById('btn-refine-bg-cutout') as HTMLButtonElement | null;
     this.btnRestoreOriginal = document.getElementById('btn-restore-bg-original') as HTMLButtonElement | null;
 
     this.widthInputEl = document.getElementById('item-width-input') as HTMLInputElement | null;
@@ -71,6 +75,7 @@ export class InventoryModal {
 
     this.currentImageData = null;
     this.originalImageData = null;
+    this.untrimmedCutoutData = null;
     this.editingItemId = null;
     this.isProcessingBg = false;
     this.isSaving = false;
@@ -125,6 +130,7 @@ export class InventoryModal {
   private setProcessingState(active: boolean): void {
     this.isProcessingBg = active;
     if (this.btnRemoveBgAi) this.btnRemoveBgAi.disabled = active;
+    if (this.btnRefineCutout) this.btnRefineCutout.disabled = active;
     if (this.btnRestoreOriginal) this.btnRestoreOriginal.disabled = active;
     if (this.submitBtn) this.submitBtn.disabled = active || this.isSaving;
   }
@@ -171,11 +177,18 @@ export class InventoryModal {
       if (seq !== this.sessionSeq) return;
 
       this.currentImageData = result.dataUrl;
+      this.untrimmedCutoutData = result.untrimmedDataUrl;
       this.setPreviewImage(result.dataUrl);
       this.applyProportionalHeight(result.aspectRatio);
+      if (this.btnRemoveBgAi) this.btnRemoveBgAi.style.display = 'none';
+      if (this.btnRefineCutout) this.btnRefineCutout.style.display = 'inline-flex';
       if (this.btnRestoreOriginal) this.btnRestoreOriginal.style.display = 'inline-flex';
       this.setProgress(null);
-      this.setBgStatus('Pronto! Fundo removido com sucesso.', 'success');
+      const secLabel = (result.timingsMs.total / 1000).toFixed(1).replace('.', ',');
+      this.setBgStatus(
+        `Fundo removido em ${secLabel}s! Se sobrou algo atrás da peça, toque em "Ajustar recorte".`,
+        'success'
+      );
     } catch (err) {
       if (seq !== this.sessionSeq) return;
       console.error('Falha ao remover fundo com IA:', err);
@@ -191,10 +204,36 @@ export class InventoryModal {
     }
   }
 
+  private async openCutoutRefiner(): Promise<void> {
+    if (this.isProcessingBg || !this.originalImageData || !this.currentImageData) return;
+    const seq = this.sessionSeq;
+
+    try {
+      const refined = await cutoutEditorModal.open({
+        originalDataUrl: this.originalImageData,
+        cutoutDataUrl: this.untrimmedCutoutData || this.currentImageData
+      });
+      if (!refined || seq !== this.sessionSeq) return;
+
+      this.currentImageData = refined.dataUrl;
+      this.untrimmedCutoutData = refined.untrimmedDataUrl;
+      this.setPreviewImage(refined.dataUrl);
+      this.applyProportionalHeight(refined.aspectRatio);
+      if (this.btnRestoreOriginal) this.btnRestoreOriginal.style.display = 'inline-flex';
+      this.setBgStatus('Recorte ajustado! Você pode retocar novamente se precisar.', 'success');
+    } catch (err) {
+      console.error('Falha ao ajustar recorte manualmente:', err);
+      this.setBgStatus('Não foi possível abrir o editor de recorte.', 'error');
+    }
+  }
+
   private restoreOriginalPhoto(): void {
     if (this.isProcessingBg || !this.originalImageData) return;
     this.currentImageData = this.originalImageData;
+    this.untrimmedCutoutData = null;
     this.setPreviewImage(this.originalImageData);
+    if (this.btnRemoveBgAi) this.btnRemoveBgAi.style.display = 'inline-flex';
+    if (this.btnRefineCutout) this.btnRefineCutout.style.display = 'none';
     if (this.btnRestoreOriginal) this.btnRestoreOriginal.style.display = 'none';
     this.setProgress(null);
     this.setBgStatus('Foto original restaurada.', 'neutral');
@@ -204,7 +243,10 @@ export class InventoryModal {
     const seq = ++this.sessionSeq;
     this.originalImageData = src;
     this.currentImageData = src;
+    this.untrimmedCutoutData = null;
     this.setPreviewImage(src);
+    if (this.btnRemoveBgAi) this.btnRemoveBgAi.style.display = 'inline-flex';
+    if (this.btnRefineCutout) this.btnRefineCutout.style.display = 'none';
     if (this.btnRestoreOriginal) this.btnRestoreOriginal.style.display = 'none';
     this.setProgress(null);
 
@@ -216,14 +258,17 @@ export class InventoryModal {
         const trimmed = await autoTrimImage(src, 1024);
         if (seq !== this.sessionSeq) return;
         this.currentImageData = trimmed.dataUrl;
+        this.untrimmedCutoutData = src;
         this.setPreviewImage(trimmed.dataUrl);
         if (!isInitialEdit) {
           this.applyProportionalHeight(trimmed.aspectRatio);
         }
+        if (this.btnRemoveBgAi) this.btnRemoveBgAi.style.display = 'none';
+        if (this.btnRefineCutout) this.btnRefineCutout.style.display = 'inline-flex';
         if (this.btnRestoreOriginal && trimmed.dataUrl !== src) {
           this.btnRestoreOriginal.style.display = 'inline-flex';
         }
-        this.setBgStatus('Foto já está com fundo transparente.', 'success');
+        this.setBgStatus('Foto já está com fundo transparente. Use "Ajustar recorte" se quiser limpar algum detalhe.', 'success');
       } else {
         if (!isInitialEdit) {
           this.applyProportionalHeight(info.width / Math.max(1, info.height));
@@ -272,6 +317,10 @@ export class InventoryModal {
 
     this.btnRemoveBgAi?.addEventListener('click', () => {
       void this.runLocalAiCutout();
+    });
+
+    this.btnRefineCutout?.addEventListener('click', () => {
+      void this.openCutoutRefiner();
     });
 
     this.btnRestoreOriginal?.addEventListener('click', () => {
@@ -393,6 +442,8 @@ export class InventoryModal {
       if (this.titleEl) this.titleEl.textContent = 'Cadastrar Nova Peça';
       this.resetForm();
       this.setSavingState(false);
+      // Pré-aquece o motor de recorte (se já estiver em cache) enquanto a usuária escolhe a foto na galeria
+      void preloadBackgroundRemover();
     }
 
     this.modalEl?.classList.add('open');
@@ -410,6 +461,7 @@ export class InventoryModal {
     this.formEl?.reset();
     this.currentImageData = null;
     this.originalImageData = null;
+    this.untrimmedCutoutData = null;
     this.editingItemId = null;
     this.isSaving = false;
     this.hasManualDimensions = false;
@@ -419,6 +471,8 @@ export class InventoryModal {
     if (this.heightInputEl) this.heightInputEl.placeholder = '80';
     this.setPreviewImage(null);
     this.setProgress(null);
+    if (this.btnRemoveBgAi) this.btnRemoveBgAi.style.display = 'inline-flex';
+    if (this.btnRefineCutout) this.btnRefineCutout.style.display = 'none';
     if (this.btnRestoreOriginal) this.btnRestoreOriginal.style.display = 'none';
     if (this.fileInputEl) {
       this.fileInputEl.value = '';

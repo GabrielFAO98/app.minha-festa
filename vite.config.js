@@ -78,11 +78,21 @@ export default defineConfig(({ mode }) => {
     process.env.GEMINI_API_KEY = env.GEMINI_API_KEY;
   }
 
+  const crossOriginHeaders = {
+    'Cross-Origin-Opener-Policy': 'same-origin',
+    'Cross-Origin-Embedder-Policy': 'require-corp',
+    'Cross-Origin-Resource-Policy': 'same-origin'
+  };
+
   return {
     server: {
       port: 3000,
       open: false,
-      host: true
+      host: true,
+      headers: crossOriginHeaders
+    },
+    preview: {
+      headers: crossOriginHeaders
     },
     plugins: [decoralyLocalApiPlugin(), decoralyPwaShellPlugin()],
     worker: {

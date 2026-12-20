@@ -11,6 +11,7 @@ import { InventoryModal } from './ui/inventory-modal';
 import { ExportModal } from './ui/export-modal';
 import { ConfirmModal } from './ui/confirm-modal';
 import { renameModal } from './ui/rename-modal';
+import { cutoutEditorModal } from './ui/cutout-editor-modal';
 import { ProjectsModal } from './ui/projects-modal';
 import { DesktopStudio } from './ui/desktop-studio';
 import { HomeScreen } from './ui/home-screen';
@@ -551,6 +552,11 @@ async function bootstrap() {
     // 3. Se modal de confirmação estiver aberto, fecha
     if (confirmModal.isOpen) {
       confirmModal.close();
+      return;
+    }
+
+    if (cutoutEditorModal.isOpen) {
+      cutoutEditorModal.cancel();
       return;
     }
 

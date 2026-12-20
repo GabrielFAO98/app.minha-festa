@@ -5,6 +5,10 @@ import {
   downloadImage,
   type WhatsAppMessageMode
 } from '../core/export-service';
+import {
+  buildSceneRealismContext,
+  type RealismLightingPreset
+} from '../core/realism-prompt-builder';
 import { db } from '../core/db';
 import type { CanvasEngine } from '../core/canvas-engine';
 import type { SceneElement } from '../types';
@@ -15,8 +19,8 @@ interface CachedRealismEntry {
   createdAt: number;
 }
 
-const AI_REALISM_CACHE_KEY = 'ai_realism_cache_v5';
-const MAX_CACHED_REALISM_ENTRIES = 6;
+const AI_REALISM_CACHE_KEY = 'ai_realism_cache_v6';
+const MAX_CACHED_REALISM_ENTRIES = 8;
 const COLLAPSED_CHECKLIST_LIMIT = 5;
 
 export class ExportModal {
@@ -29,6 +33,9 @@ export class ExportModal {
   btnViewOriginal: HTMLButtonElement | null;
   btnViewRealistic: HTMLButtonElement | null;
   btnGenerateAi: HTMLButtonElement | null;
+  btnRegenerateAi: HTMLButtonElement | null;
+  aiFooterRowEl: HTMLElement | null;
+  lightingPresetBtns: HTMLButtonElement[];
   aiStatusEl: HTMLElement | null;
   categorySummaryEl: HTMLElement | null;
   checklistContainer: HTMLElement | null;
@@ -47,6 +54,8 @@ export class ExportModal {
   originalDataUrl: string | null;
   realisticDataUrl: string | null;
   activeMode: 'original' | 'realistic';
+  lightingPreset: RealismLightingPreset;
+  currentSceneElements: SceneElement[];
   currentSceneHash: string;
   isGeneratingAi: boolean;
   isChecklistExpanded: boolean;
@@ -65,6 +74,11 @@ export class ExportModal {
     this.btnViewOriginal = document.getElementById('btn-view-original') as HTMLButtonElement | null;
     this.btnViewRealistic = document.getElementById('btn-view-realistic') as HTMLButtonElement | null;
     this.btnGenerateAi = document.getElementById('btn-generate-ai-realism') as HTMLButtonElement | null;
+    this.btnRegenerateAi = document.getElementById('btn-regenerate-ai-realism') as HTMLButtonElement | null;
+    this.aiFooterRowEl = document.getElementById('export-ai-footer-row');
+    this.lightingPresetBtns = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('#export-lighting-presets .export-lighting-chip')
+    );
     this.aiStatusEl = document.getElementById('export-ai-status');
     this.categorySummaryEl = document.getElementById('export-category-summary');
     this.checklistContainer = document.getElementById('export-checklist-items');
@@ -83,6 +97,8 @@ export class ExportModal {
     this.originalDataUrl = null;
     this.realisticDataUrl = null;
     this.activeMode = 'original';
+    this.lightingPreset = 'warm_hall';
+    this.currentSceneElements = [];
     this.currentSceneHash = '';
     this.isGeneratingAi = false;
     this.isChecklistExpanded = false;
@@ -101,7 +117,21 @@ export class ExportModal {
     });
 
     this.btnGenerateAi?.addEventListener('click', async () => {
-      await this.handleGenerateRealism();
+      await this.handleGenerateRealism(false);
+    });
+
+    this.btnRegenerateAi?.addEventListener('click', async () => {
+      await this.handleGenerateRealism(true);
+    });
+
+    this.lightingPresetBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (this.isGeneratingAi) return;
+        const preset = btn.dataset.lighting as RealismLightingPreset | undefined;
+        if (preset) {
+          void this.setLightingPreset(preset);
+        }
+      });
     });
 
     this.btnViewOriginal?.addEventListener('click', () => {
@@ -331,17 +361,54 @@ export class ExportModal {
     this.btnViewRealistic?.classList.toggle('active', showRealistic);
   }
 
+  private getActiveCacheKey(): string {
+    return `${this.currentSceneHash}_${this.lightingPreset}`;
+  }
+
+  private async setLightingPreset(preset: RealismLightingPreset): Promise<void> {
+    if (this.lightingPreset === preset && this.currentSceneHash) return;
+    this.lightingPreset = preset;
+    this.lightingPresetBtns.forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.lighting === preset);
+    });
+
+    if (!this.currentSceneHash) return;
+    const targetKey = this.getActiveCacheKey();
+    const cachedUrl = await this.getCachedRealism(targetKey);
+    if (this.getActiveCacheKey() !== targetKey || this.isGeneratingAi) return;
+
+    if (cachedUrl) {
+      this.realisticDataUrl = cachedUrl;
+      this.updateAiControls();
+      this.setViewMode('realistic');
+      this.setAiStatus('Versão realista salva para este estilo de luz.', 'success');
+    } else {
+      this.realisticDataUrl = null;
+      this.setViewMode('original');
+      this.setAiStatus('');
+      this.updateAiControls();
+    }
+  }
+
   private setAiStatus(message: string, variant: 'neutral' | 'success' | 'error' = 'neutral'): void {
     if (!this.aiStatusEl) return;
     if (!message) {
       this.aiStatusEl.textContent = '';
       this.aiStatusEl.style.display = 'none';
       this.aiStatusEl.className = 'export-ai-status';
-      return;
+    } else {
+      this.aiStatusEl.textContent = message;
+      this.aiStatusEl.style.display = 'block';
+      this.aiStatusEl.className = `export-ai-status ${variant === 'neutral' ? '' : variant}`.trim();
     }
-    this.aiStatusEl.textContent = message;
-    this.aiStatusEl.style.display = 'block';
-    this.aiStatusEl.className = `export-ai-status ${variant === 'neutral' ? '' : variant}`.trim();
+    this.syncFooterRowVisibility();
+  }
+
+  private syncFooterRowVisibility(): void {
+    if (!this.aiFooterRowEl) return;
+    const hasStatus = Boolean(this.aiStatusEl && this.aiStatusEl.style.display !== 'none' && this.aiStatusEl.textContent);
+    const hasRegen = Boolean(this.btnRegenerateAi && this.btnRegenerateAi.style.display !== 'none');
+    this.aiFooterRowEl.style.display = hasStatus || hasRegen ? 'flex' : 'none';
   }
 
   private updateAiControls(): void {
@@ -353,6 +420,14 @@ export class ExportModal {
     if (this.viewToggleEl) {
       this.viewToggleEl.style.display = hasRealistic ? 'grid' : 'none';
     }
+    if (this.btnRegenerateAi) {
+      this.btnRegenerateAi.style.display = hasRealistic ? 'inline-flex' : 'none';
+      this.btnRegenerateAi.disabled = this.isGeneratingAi;
+    }
+    this.lightingPresetBtns.forEach((btn) => {
+      btn.disabled = this.isGeneratingAi;
+      btn.classList.toggle('active', btn.dataset.lighting === this.lightingPreset);
+    });
     if (this.btnGenerateAi) {
       this.btnGenerateAi.style.display = hasRealistic ? 'none' : 'inline-flex';
       this.btnGenerateAi.disabled = this.isGeneratingAi;
@@ -363,28 +438,38 @@ export class ExportModal {
           : 'Gerar Versão Realista (IA)';
       }
     }
+    this.syncFooterRowVisibility();
   }
 
-  async handleGenerateRealism(): Promise<void> {
+  async handleGenerateRealism(forceRegenerate = false): Promise<void> {
     if (this.isGeneratingAi || !this.originalDataUrl) return;
-    const targetHash = this.currentSceneHash;
+    const targetCacheKey = this.getActiveCacheKey();
+    const targetPreset = this.lightingPreset;
 
-    // Verificação dupla para evitar consumo duplicado no mesmo cenário
-    const alreadyCached = await this.getCachedRealism(targetHash);
-    if (alreadyCached) {
-      this.realisticDataUrl = alreadyCached;
-      this.updateAiControls();
-      this.setViewMode('realistic');
-      this.setAiStatus('Versão realista recuperada do cache deste cenário.', 'success');
-      return;
+    // Verificação dupla para evitar consumo duplicado no mesmo cenário e estilo de luz
+    if (!forceRegenerate) {
+      const alreadyCached = await this.getCachedRealism(targetCacheKey);
+      if (alreadyCached) {
+        this.realisticDataUrl = alreadyCached;
+        this.updateAiControls();
+        this.setViewMode('realistic');
+        this.setAiStatus('Versão realista recuperada do cache deste cenário.', 'success');
+        return;
+      }
     }
 
     this.isGeneratingAi = true;
-    this.setAiStatus('');
+    this.setAiStatus(forceRegenerate ? 'Gerando nova variação realista (~10s)...' : '');
     this.updateAiControls();
 
     try {
       const jpegDataUrl = await this.convertToUploadJpeg(this.originalDataUrl);
+      const sceneContext = buildSceneRealismContext(
+        this.currentSceneElements,
+        this.canvasEngine.VIRTUAL_WIDTH || 1080,
+        this.canvasEngine.VIRTUAL_HEIGHT || 1920
+      );
+
       const response = await fetch('/api/enhance-realism', {
         method: 'POST',
         headers: {
@@ -393,7 +478,9 @@ export class ExportModal {
         },
         body: JSON.stringify({
           imageBase64: jpegDataUrl,
-          mimeType: 'image/jpeg'
+          mimeType: 'image/jpeg',
+          lightingPreset: targetPreset,
+          sceneContext
         })
       });
 
@@ -402,9 +489,9 @@ export class ExportModal {
         throw new Error(payload?.error || 'Não foi possível gerar a imagem realista.');
       }
 
-      await this.saveCachedRealism(targetHash, payload.realisticDataUrl);
+      await this.saveCachedRealism(targetCacheKey, payload.realisticDataUrl);
 
-      if (this.currentSceneHash === targetHash) {
+      if (this.getActiveCacheKey() === targetCacheKey) {
         this.realisticDataUrl = payload.realisticDataUrl;
         this.isGeneratingAi = false;
         this.updateAiControls();
@@ -412,7 +499,7 @@ export class ExportModal {
         this.setAiStatus('Versão realista salva para este cenário.', 'success');
       }
     } catch (err: any) {
-      if (this.currentSceneHash === targetHash) {
+      if (this.getActiveCacheKey() === targetCacheKey) {
         this.isGeneratingAi = false;
         this.updateAiControls();
         this.setAiStatus(err?.message || 'Erro ao gerar versão realista. Tente novamente.', 'error');
@@ -471,16 +558,17 @@ export class ExportModal {
     this.originalDataUrl = this.canvasEngine.exportHDImage();
     this.realisticDataUrl = null;
     this.isGeneratingAi = false;
+    this.currentSceneElements = elements;
     this.currentSceneHash = this.computeSceneHash(elements);
 
     this.setViewMode('original');
     this.setAiStatus('');
     this.updateAiControls();
 
-    // Verifica se este cenário exato já tem versão realista salva (custo zero)
-    const openingHash = this.currentSceneHash;
-    this.getCachedRealism(openingHash).then((cachedUrl) => {
-      if (cachedUrl && this.currentSceneHash === openingHash && !this.isGeneratingAi) {
+    // Verifica se este cenário exato + estilo de luz já tem versão realista salva (custo zero)
+    const openingCacheKey = this.getActiveCacheKey();
+    this.getCachedRealism(openingCacheKey).then((cachedUrl) => {
+      if (cachedUrl && this.getActiveCacheKey() === openingCacheKey && !this.isGeneratingAi) {
         this.realisticDataUrl = cachedUrl;
         this.updateAiControls();
         this.setViewMode('realistic');

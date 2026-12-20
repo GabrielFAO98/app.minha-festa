@@ -3,7 +3,8 @@ import handler, {
   validateRequestOrigin,
   validateImagePayload,
   createRateLimiter,
-  resetRateLimiterForTests
+  resetRateLimiterForTests,
+  buildRealismPrompt
 } from '../api/enhance-realism.js';
 
 function createMockRes() {
@@ -97,5 +98,17 @@ describe('api/enhance-realism security & validation', () => {
     );
     expect(res2.statusCode).toBe(403);
     expect(res2.getJson()?.error).toContain('cabeçalho');
+  });
+
+  it('monta prompt fotorrealista incorporando preset de iluminação e inventário semântico', () => {
+    const prompt = buildRealismPrompt({
+      lightingPreset: 'natural_day',
+      sceneContext: '- 3D STUFFED PLUSH TOY at lower-center: "Pelúcia Elefantinho"'
+    });
+
+    expect(prompt).toContain('Natural Daylight');
+    expect(prompt).toContain('SCENE INVENTORY & MATERIAL LOCKS');
+    expect(prompt).toContain('Pelúcia Elefantinho');
+    expect(prompt).toContain('NEVER flatten a plush toy');
   });
 });

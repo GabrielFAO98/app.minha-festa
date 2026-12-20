@@ -1,19 +1,52 @@
-const GEMINI_MODEL = 'gemini-3.1-flash-image';
+const DEFAULT_GEMINI_MODEL = 'gemini-3.1-flash-image';
+const MAX_SCENE_CONTEXT_CHARS = 2500;
 
-const MASTER_REALISM_PROMPT = [
+const LIGHTING_PRESET_PROMPTS = {
+  warm_hall:
+    'Lighting preset (Warm Event Hall): cozy upscale Brazilian party venue illuminated by soft natural ambient fill blended with warm 3200K indoor ceiling spotlights/chandeliers, gentle golden highlights on metallic balloons and cake stands, and warm realistic bounce reflections on the floor.',
+  natural_day:
+    'Lighting preset (Natural Daylight): bright, airy daytime photography with soft directional sunlight coming from a large side window, clean neutral-warm whites, crisp natural colors, and soft diffused daylight shadows on the floor and backdrop.',
+  clean_studio:
+    'Lighting preset (Clean Studio Catalog): balanced commercial interior-catalog softbox lighting from front-top, ultra-clean accurate colors, even clarity across all pieces, and soft symmetrical contact shadows without heavy color tint.'
+};
+
+const BASE_REALISM_RULES = [
   'The input image is a flat 2D digital mockup/collage of a party decoration setup.',
-  'Completely re-render this 2D mockup as an authentic, high-end real-world photograph taken on a 35mm full-frame camera inside a real event hall — do NOT just add a subtle drop shadow or leave elements looking like flat vector art or pasted clipart.',
+  'Completely re-render this 2D mockup as an authentic, high-end real-world photograph taken on a 35mm full-frame camera inside a real event hall — do NOT just add a subtle drop shadow or leave elements looking like flat vector art.',
   '',
-  'Convert every flat 2D element into real physical materials with true 3D volume, surface texture, and real camera lighting:',
-  '- Balloons: real inflated latex/metallic balloons with authentic 3D spherical volume, soft specular highlights, subtle matte/satin/chrome finishes matching their original colors, and natural contact shadows between neighboring balloons.',
-  '- Tables, cylinders, cubes, and furniture: real lacquered wood / painted MDF / covered event furniture with physical thickness, realistic bevels, soft reflections, and natural fabric folds on any skirted table.',
+  'Convert every flat 2D element into real physical materials with true 3D volume, surface texture, and real camera optics:',
+  '- Balloons: real inflated latex/metallic balloons with authentic 3D spherical volume, soft specular highlights, subtle matte/satin/chrome finishes matching their EXACT original colors, and natural contact shadows between neighboring balloons.',
+  '- Tables, cylinders, cubes, and furniture: real lacquered wood / painted MDF / covered event furniture with physical thickness and soft reflections. For any skirted table, strictly keep its exact top contour (scalloped wavy cutout or straight edge) and neat vertical pleats — NEVER deform it into a loose/sagging cloth.',
   '- Backdrop panels: rigid, taut, flat matte-sublimated fabric or solid MDF event panels standing firmly to the floor (no loose hanging wrinkles or exposed stands), with real matte surface micro-texture and natural depth shadows between overlapping panels.',
-  '- Character/animal displays and props: real physical printed matte-laminated MDF cutout standees (NOT flat digital stickers), with subtle physical edge thickness and real grounding shadows on the floor or tabletop.',
-  '- Rugs, vases, florals, cake stands, and lettering: tactile shaggy/plush or woven carpet fibers, realistic ceramic/metal cake stands with specular light, natural foliage/pampas grass texture, and any panel lettering rendered as real 3D acrylic or softly glowing warm LED neon casting gentle light on the panel.',
-  '- Lighting and atmosphere: cohesive natural daylight from a side window blended with warm indoor venue ceiling lights, genuine global illumination bounce light, realistic wood floor reflections, and crisp ambient occlusion + soft contact shadows beneath every single base, cylinder, display, vase, and rug edge.',
+  '- 3D Plush Toys vs Flat Cutout Displays: CAREFULLY distinguish them! Any 3D stuffed plush toy MUST remain a soft 3D fabric stuffed animal of the exact same species and colors (NEVER flatten a plush toy into a flat standee). Only flat 2D illustrated character cutouts should be rendered as physical printed matte-laminated MDF standees with subtle edge thickness.',
+  '- Cake stands, trays, vases, florals, rugs, and lettering: tactile shaggy/plush or woven carpet fibers, realistic ceramic/metal cake stands keeping each stand\'s EXACT original color (never shift green/white/gold into copper/peach), keep green foliage strictly as green leaves without inventing flowers, and render panel lettering as real 3D acrylic or softly glowing warm LED neon.',
+  '- Grounding & realism: realistic global illumination bounce light, natural wood/venue floor reflections, and crisp ambient occlusion + soft contact shadows beneath every single base, cylinder, display, plush toy, vase, and rug edge.',
   '',
-  'STRICT FIDELITY RULES: Preserve the exact 9:16 vertical composition, exact positions, relative proportions, colors, item count, and every printed illustration/character/text from the mockup. Do NOT add new items, do NOT remove existing items, and do NOT swap furniture shapes or backdrop themes.'
+  'STRICT INVENTORY FIDELITY RULES: Preserve the exact 9:16 vertical composition, exact positions, relative proportions, item count, EVERY individual item\'s exact color (never swap colors between adjacent tables or cake stands), and every printed illustration/character/text. Do NOT add, remove, or swap any item.'
 ].join('\n');
+
+export function sanitizeSceneContext(rawContext) {
+  if (typeof rawContext !== 'string') return '';
+  const cleaned = rawContext
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
+    .trim();
+  return cleaned.length > MAX_SCENE_CONTEXT_CHARS ? cleaned.slice(0, MAX_SCENE_CONTEXT_CHARS) : cleaned;
+}
+
+export function buildRealismPrompt({ lightingPreset = 'warm_hall', sceneContext = '' } = {}) {
+  const lightingText = LIGHTING_PRESET_PROMPTS[lightingPreset] || LIGHTING_PRESET_PROMPTS.warm_hall;
+  const safeContext = sanitizeSceneContext(sceneContext);
+
+  const sections = [BASE_REALISM_RULES, '', lightingText];
+  if (safeContext) {
+    sections.push(
+      '',
+      'SCENE INVENTORY & MATERIAL LOCKS (follow strictly for each item in its listed region):',
+      safeContext
+    );
+  }
+  return sections.join('\n');
+}
 
 const MAX_BODY_BYTES = 6 * 1024 * 1024;
 const MAX_DECODED_IMAGE_BYTES = 4.5 * 1024 * 1024;
@@ -329,14 +362,16 @@ export default async function handler(req, res) {
     return;
   }
 
-  const { imageBase64, mimeType: inputMimeType } = body || {};
+  const { imageBase64, mimeType: inputMimeType, lightingPreset, sceneContext } = body || {};
   const validated = validateImagePayload(imageBase64, inputMimeType);
   if (!validated.ok) {
     sendJson(res, 400, { error: validated.error });
     return;
   }
 
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
+  const activeModel = (process.env.GEMINI_REALISM_MODEL || DEFAULT_GEMINI_MODEL).trim();
+  const finalPrompt = buildRealismPrompt({ lightingPreset, sceneContext });
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${activeModel}:generateContent`;
 
   try {
     const geminiResponse = await fetch(endpoint, {
@@ -350,7 +385,7 @@ export default async function handler(req, res) {
           {
             role: 'user',
             parts: [
-              { text: MASTER_REALISM_PROMPT },
+              { text: finalPrompt },
               {
                 inlineData: {
                   mimeType: validated.mimeType,

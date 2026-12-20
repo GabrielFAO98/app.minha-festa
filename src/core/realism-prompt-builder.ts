@@ -5,10 +5,23 @@ export type RealismLightingPreset = 'warm_hall' | 'natural_day' | 'clean_studio'
 export const LIGHTING_PRESET_OPTIONS: ReadonlyArray<{
   id: RealismLightingPreset;
   label: string;
+  description: string;
 }> = [
-  { id: 'warm_hall', label: 'Salão Quente' },
-  { id: 'natural_day', label: 'Luz Natural' },
-  { id: 'clean_studio', label: 'Estúdio Clean' }
+  {
+    id: 'warm_hall',
+    label: 'Festa à Noite',
+    description: 'Luz amarelada e aconchegante de salão, destacando o brilho dos balões e do neon.'
+  },
+  {
+    id: 'natural_day',
+    label: 'Festa de Dia',
+    description: 'Luz clara de dia ou janela aberta, com sombras suaves e clima leve.'
+  },
+  {
+    id: 'clean_studio',
+    label: 'Foto Neutra',
+    description: 'Luz branca equilibrada (estilo catálogo), mantendo as cores mais fiéis ao real.'
+  }
 ];
 
 function describeSpatialZone(x: number, y: number, stageW: number, stageH: number): string {

@@ -7,6 +7,7 @@ import {
 } from '../core/export-service';
 import {
   buildSceneRealismContext,
+  LIGHTING_PRESET_OPTIONS,
   type RealismLightingPreset
 } from '../core/realism-prompt-builder';
 import { db } from '../core/db';
@@ -36,6 +37,7 @@ export class ExportModal {
   btnRegenerateAi: HTMLButtonElement | null;
   aiFooterRowEl: HTMLElement | null;
   lightingPresetBtns: HTMLButtonElement[];
+  lightingHintEl: HTMLElement | null;
   aiStatusEl: HTMLElement | null;
   categorySummaryEl: HTMLElement | null;
   checklistContainer: HTMLElement | null;
@@ -79,6 +81,7 @@ export class ExportModal {
     this.lightingPresetBtns = Array.from(
       document.querySelectorAll<HTMLButtonElement>('#export-lighting-presets .export-lighting-chip')
     );
+    this.lightingHintEl = document.getElementById('export-lighting-hint');
     this.aiStatusEl = document.getElementById('export-ai-status');
     this.categorySummaryEl = document.getElementById('export-category-summary');
     this.checklistContainer = document.getElementById('export-checklist-items');
@@ -365,12 +368,21 @@ export class ExportModal {
     return `${this.currentSceneHash}_${this.lightingPreset}`;
   }
 
+  private updateLightingHint(): void {
+    if (!this.lightingHintEl) return;
+    const found = LIGHTING_PRESET_OPTIONS.find((opt) => opt.id === this.lightingPreset);
+    if (found) {
+      this.lightingHintEl.textContent = found.description;
+    }
+  }
+
   private async setLightingPreset(preset: RealismLightingPreset): Promise<void> {
     if (this.lightingPreset === preset && this.currentSceneHash) return;
     this.lightingPreset = preset;
     this.lightingPresetBtns.forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.lighting === preset);
     });
+    this.updateLightingHint();
 
     if (!this.currentSceneHash) return;
     const targetKey = this.getActiveCacheKey();
@@ -428,6 +440,7 @@ export class ExportModal {
       btn.disabled = this.isGeneratingAi;
       btn.classList.toggle('active', btn.dataset.lighting === this.lightingPreset);
     });
+    this.updateLightingHint();
     if (this.btnGenerateAi) {
       this.btnGenerateAi.style.display = hasRealistic ? 'none' : 'inline-flex';
       this.btnGenerateAi.disabled = this.isGeneratingAi;

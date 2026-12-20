@@ -446,7 +446,8 @@ async function bootstrap() {
     }
   };
 
-  // Tenta restaurar automaticamente se o celular encerrou a aba em segundo plano durante edição de cenário
+  // Só restaura automaticamente o cenário se o SO descartou a aba em 2º plano (wasDiscarded).
+  // Ao fechar e abrir o app novamente de propósito, sempre inicia no Menu Principal (Home).
   let restoredScenarioFromBackground = false;
   try {
     const rawRecovery = localStorage.getItem(SCENARIO_RECOVERY_KEY);
@@ -455,7 +456,7 @@ async function bootstrap() {
       const isRecent = typeof rec?.updatedAt === 'number' && Date.now() - rec.updatedAt < 12 * 3600 * 1000;
       const wasDiscarded = Boolean((document as any).wasDiscarded);
 
-      if (rec?.active && isRecent && (rec.hidden || wasDiscarded)) {
+      if (rec?.active && isRecent && wasDiscarded) {
         const storedProject = rec.projectId ? await getProject(rec.projectId) : undefined;
         const elementsToLoad =
           Array.isArray(rec.elements) && rec.elements.length > 0

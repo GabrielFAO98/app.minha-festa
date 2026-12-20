@@ -261,6 +261,15 @@ export class CanvasEngine {
     this.uiLayer = new Konva.Layer({ listening: true });
     this.stage.add(this.uiLayer);
 
+    // Recupera automaticamente se o Chromium/Android descartar e restaurar o contexto 2D GPU em 2º plano
+    const onCanvasContextRestored = () => {
+      void this.recoverAfterResume();
+    };
+    [this.bgLayer, this.decorLayer, this.uiLayer].forEach((layer) => {
+      const canvasEl = layer?.getCanvas()?._canvas;
+      canvasEl?.addEventListener('contextrestored', onCanvasContextRestored);
+    });
+
     this.setupTransformer();
     this.setupDirectInteraction();
     this.setupKeyboardShortcuts();
@@ -458,6 +467,30 @@ export class CanvasEngine {
   }
 
   /**
+   * Realoca/limpa o backing store de cada camada Konva e reaplica ctx.scale(pixelRatio, pixelRatio).
+   * Corrige o bug do Chrome Android onde o contexto 2D GPU perde a matriz de DPR ao voltar do 2º plano,
+   * desenhando apenas em 1/pixelRatio (66,7%) e deixando rastros/borrões na margem direita e inferior.
+   */
+  private resetLayerCanvases(): void {
+    if (!this.stage) return;
+    const w = this.stage.width();
+    const h = this.stage.height();
+    if (w <= 0 || h <= 0) return;
+
+    [this.bgLayer, this.decorLayer, this.uiLayer].forEach((layer) => {
+      if (!layer) return;
+      const sceneCanvas = layer.getCanvas();
+      if (sceneCanvas && typeof sceneCanvas.setSize === 'function') {
+        sceneCanvas.setSize(w, h);
+      }
+      const hitCanvas = (layer as any).hitCanvas;
+      if (hitCanvas && typeof hitCanvas.setSize === 'function') {
+        hitCanvas.setSize(w, h);
+      }
+    });
+  }
+
+  /**
    * Restaura camadas e superfícies de canvas após o retorno do app de segundo plano no mobile,
    * preservando zoom/pan e recarregando bitmaps eventualmente descartados pela GPU do sistema.
    */
@@ -476,6 +509,9 @@ export class CanvasEngine {
       this.baseOffsetX = (w - this.VIRTUAL_WIDTH * this.baseScale) / 2;
       this.baseOffsetY = (h - this.VIRTUAL_HEIGHT * this.baseScale) / 2;
     }
+
+    // Reaplica dimensões e matriz pixelRatio nos canvases antes de redesenhar
+    this.resetLayerCanvases();
 
     const isKonvaImageBroken = (imgNode: Konva.Image): boolean => {
       const src = imgNode.image();
@@ -515,6 +551,16 @@ export class CanvasEngine {
     this.bgLayer?.draw();
     this.decorLayer?.draw();
     this.uiLayer?.draw();
+
+    // Redesenho de segurança no frame seguinte após o Chrome Custom Tab estabilizar o viewport
+    requestAnimationFrame(() => {
+      if (!this.stage) return;
+      this.resetLayerCanvases();
+      this.applyViewTransform();
+      this.bgLayer?.draw();
+      this.decorLayer?.draw();
+      this.uiLayer?.draw();
+    });
   }
 
   async renderEnvironment() {

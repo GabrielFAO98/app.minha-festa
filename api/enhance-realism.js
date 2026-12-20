@@ -1,7 +1,19 @@
 const GEMINI_MODEL = 'gemini-3.1-flash-image';
 
-const MASTER_REALISM_PROMPT =
-  'Transforme em uma fotografia real de decoração de festa, preservando as cores originais de cada item, as estampas, os formatos e as posições exatamente no mesmo lugar. Mantenha os painéis do fundo rígidos, planos, foscos e firmes até o chão, sem efeito de tecido solto, dobras ou hastes aparentes. Ilumine toda a cena como uma foto natural de salão de festas, com profundidade tridimensional realista, texturas naturais e sombras suaves no piso para móveis, mesas, balões e enfeites.';
+const MASTER_REALISM_PROMPT = [
+  'The input image is a flat 2D digital mockup/collage of a party decoration setup.',
+  'Completely re-render this 2D mockup as an authentic, high-end real-world photograph taken on a 35mm full-frame camera inside a real event hall — do NOT just add a subtle drop shadow or leave elements looking like flat vector art or pasted clipart.',
+  '',
+  'Convert every flat 2D element into real physical materials with true 3D volume, surface texture, and real camera lighting:',
+  '- Balloons: real inflated latex/metallic balloons with authentic 3D spherical volume, soft specular highlights, subtle matte/satin/chrome finishes matching their original colors, and natural contact shadows between neighboring balloons.',
+  '- Tables, cylinders, cubes, and furniture: real lacquered wood / painted MDF / covered event furniture with physical thickness, realistic bevels, soft reflections, and natural fabric folds on any skirted table.',
+  '- Backdrop panels: rigid, taut, flat matte-sublimated fabric or solid MDF event panels standing firmly to the floor (no loose hanging wrinkles or exposed stands), with real matte surface micro-texture and natural depth shadows between overlapping panels.',
+  '- Character/animal displays and props: real physical printed matte-laminated MDF cutout standees (NOT flat digital stickers), with subtle physical edge thickness and real grounding shadows on the floor or tabletop.',
+  '- Rugs, vases, florals, cake stands, and lettering: tactile shaggy/plush or woven carpet fibers, realistic ceramic/metal cake stands with specular light, natural foliage/pampas grass texture, and any panel lettering rendered as real 3D acrylic or softly glowing warm LED neon casting gentle light on the panel.',
+  '- Lighting and atmosphere: cohesive natural daylight from a side window blended with warm indoor venue ceiling lights, genuine global illumination bounce light, realistic wood floor reflections, and crisp ambient occlusion + soft contact shadows beneath every single base, cylinder, display, vase, and rug edge.',
+  '',
+  'STRICT FIDELITY RULES: Preserve the exact 9:16 vertical composition, exact positions, relative proportions, colors, item count, and every printed illustration/character/text from the mockup. Do NOT add new items, do NOT remove existing items, and do NOT swap furniture shapes or backdrop themes.'
+].join('\n');
 
 const MAX_BODY_BYTES = 6 * 1024 * 1024;
 const MAX_DECODED_IMAGE_BYTES = 4.5 * 1024 * 1024;

@@ -89,24 +89,29 @@ export class CutoutEditorModal {
     el.innerHTML = `
       <div class="cutout-editor-shell">
         <header class="cutout-editor-header">
-          <button type="button" id="ce-btn-cancel" class="ce-header-btn ce-btn-ghost">Cancelar</button>
-          <div class="cutout-editor-header-center">
-            <span class="cutout-editor-title">Ajustar recorte</span>
-            <button type="button" id="ce-btn-reset-zoom" class="ce-zoom-pill" style="display: none;" title="Voltar ao zoom 100%">100%</button>
+          <div class="cutout-editor-header-left">
+            <button type="button" id="ce-btn-cancel" class="ce-btn-back" title="Voltar sem salvar" aria-label="Voltar">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="15 18 9 12 15 6"></polyline>
+              </svg>
+            </button>
+            <h2 class="cutout-editor-title">Ajustar recorte</h2>
           </div>
+
           <div class="cutout-editor-header-right">
             <button type="button" id="ce-btn-undo" class="ce-icon-btn" title="Desfazer último traço" disabled aria-label="Desfazer">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                 <polyline points="9 14 4 9 9 4"></polyline>
                 <path d="M20 20v-7a4 4 0 0 0-4-4H4"></path>
               </svg>
             </button>
-            <button type="button" id="ce-btn-done" class="ce-header-btn ce-btn-done">Concluir</button>
+            <button type="button" id="ce-btn-done" class="ce-btn-done">Concluir</button>
           </div>
         </header>
 
         <div id="ce-stage" class="cutout-editor-stage">
           <canvas id="ce-view-canvas" class="cutout-editor-canvas"></canvas>
+          <button type="button" id="ce-btn-reset-zoom" class="ce-zoom-pill" style="display: none;" title="Voltar ao zoom 100%">100% · Resetar</button>
           <div id="ce-brush-cursor" class="ce-brush-cursor" style="display: none;"></div>
         </div>
 
@@ -114,20 +119,31 @@ export class CutoutEditorModal {
           <div id="ce-hint" class="ce-hint">Passe o dedo para apagar o que sobrou. Use 2 dedos para dar zoom.</div>
 
           <div class="ce-tools-row">
-            <button type="button" id="ce-tool-erase" class="ce-tool-btn active">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M20 20H7L3 16c-.6-.6-.6-1.5 0-2.1l10-10c.6-.6 1.5-.6 2.1 0l6 6c.6.6.6 1.5 0 2.1L13 20"></path>
-                <path d="M6 11l7 7"></path>
-              </svg>
-              <span>Apagar</span>
+            <button type="button" id="ce-tool-erase" class="ce-tool-btn ce-tool-erase active">
+              <span class="ce-tool-icon" aria-hidden="true">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M16.2 3.8a2.7 2.7 0 0 1 3.8 0l.2.2a2.7 2.7 0 0 1 0 3.8L10.4 17.6a2 2 0 0 1-1.4.6H5.2a1.5 1.5 0 0 1-1.1-.4l-1.3-1.3a2.7 2.7 0 0 1 0-3.8z"></path>
+                  <path d="M8.5 7.5l8 8"></path>
+                  <line x1="12" y1="20" x2="21" y2="20"></line>
+                </svg>
+              </span>
+              <span class="ce-tool-copy">
+                <span class="ce-tool-name">Apagar</span>
+                <span class="ce-tool-sub">Remove sobras</span>
+              </span>
             </button>
-            <button type="button" id="ce-tool-restore" class="ce-tool-btn">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 19l7-7 3 3-7 7-3-3z"></path>
-                <path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"></path>
-                <path d="M2 2l7.586 7.586"></path>
-              </svg>
-              <span>Restaurar</span>
+            <button type="button" id="ce-tool-restore" class="ce-tool-btn ce-tool-restore">
+              <span class="ce-tool-icon" aria-hidden="true">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M18.37 2.63 14 7l-1.59-1.59a2 2 0 0 0-2.82 0L8 7l9 9 1.59-1.59a2 2 0 0 0 0-2.82L17 10l4.37-4.37a2.12 2.12 0 1 0-3-3Z"></path>
+                  <path d="M9 8c-2 3-4 3.5-7 4l8 10c2-1 6-5 6-7"></path>
+                  <path d="M14.5 17.5 4.5 15"></path>
+                </svg>
+              </span>
+              <span class="ce-tool-copy">
+                <span class="ce-tool-name">Restaurar</span>
+                <span class="ce-tool-sub">Traz de volta</span>
+              </span>
             </button>
           </div>
 
@@ -190,11 +206,25 @@ export class CutoutEditorModal {
       this.setBrushRadius(val);
     });
 
+    // Impede que toques/pinça/scroll dentro do editor vazem para os listeners globais do palco Konva
+    const overlay = this.overlayEl;
+    if (overlay) {
+      const stopLeak = (e: Event) => e.stopPropagation();
+      overlay.addEventListener('touchstart', stopLeak, { passive: true });
+      overlay.addEventListener('touchmove', stopLeak, { passive: true });
+      overlay.addEventListener('touchend', stopLeak, { passive: true });
+      overlay.addEventListener('touchcancel', stopLeak, { passive: true });
+      overlay.addEventListener('wheel', stopLeak, { passive: true });
+    }
+
     // Gestos unificados via Pointer Events (toque mobile + mouse desktop)
     const stage = this.stageEl;
     if (!stage) return;
 
-    stage.addEventListener('pointerdown', (e) => this.handlePointerDown(e));
+    stage.addEventListener('pointerdown', (e) => {
+      if ((e.target as HTMLElement | null)?.closest('#ce-btn-reset-zoom')) return;
+      this.handlePointerDown(e);
+    });
     stage.addEventListener('pointermove', (e) => this.handlePointerMove(e));
     stage.addEventListener('pointerup', (e) => this.handlePointerUp(e));
     stage.addEventListener('pointercancel', (e) => this.handlePointerUp(e));

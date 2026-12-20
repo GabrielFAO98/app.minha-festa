@@ -1959,8 +1959,14 @@ export class CanvasEngine {
 
     const handleGlobalTouchStart = (evt: TouchEvent) => {
       if (!evt.touches || evt.touches.length < 2) return;
-      const stageContainer = this.stage?.container();
       const targetNode = evt.target as Node | null;
+      if (
+        targetNode instanceof Element &&
+        targetNode.closest('.cutout-editor-overlay.open, .modal-backdrop.open, .balloon-studio-overlay')
+      ) {
+        return;
+      }
+      const stageContainer = this.stage?.container();
       const insideStage = Boolean(stageContainer && targetNode && stageContainer.contains(targetNode));
       if (!this.hasTouchInteractionSnapshot && !this.awaitingPinchLift && !insideStage) return;
       if (this.isPinchingStage || this.isPinchingCover) return;

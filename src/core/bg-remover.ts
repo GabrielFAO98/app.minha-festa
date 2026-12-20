@@ -69,18 +69,9 @@ export async function hasCachedAiModel(): Promise<boolean> {
 
 async function resolvePreferredDevice(): Promise<'gpu' | 'cpu'> {
   if (resolvedPreferredDevice) return resolvedPreferredDevice;
-  try {
-    const gpuApi = (navigator as any).gpu;
-    if (gpuApi && typeof gpuApi.requestAdapter === 'function') {
-      const adapter = await gpuApi.requestAdapter();
-      if (adapter) {
-        resolvedPreferredDevice = 'gpu';
-        return 'gpu';
-      }
-    }
-  } catch {
-    // Sem suporte WebGPU válido neste aparelho
-  }
+  // isnet_quint8 é quantizado em int8: no WebGPU (especialmente Android), operadores
+  // QLinearConv/DynamicQuantizeLinear sofrem compilação de shaders + fallback CPU↔GPU
+  // deixando o recorte muito mais lento do que CPU WASM SIMD nativo.
   resolvedPreferredDevice = 'cpu';
   return 'cpu';
 }

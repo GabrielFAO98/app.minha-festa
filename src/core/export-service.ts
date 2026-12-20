@@ -237,7 +237,21 @@ export function shareViaWhatsApp(phone: string, text: string): void {
 }
 
 /**
- * Faz download da imagem gerada no dispositivo
+ * Faz download da imagem via Blob/ObjectURL (melhor compatibilidade com indexação na Galeria do Android).
+ */
+export function downloadBlob(blob: Blob, filename = 'decoracao-decoraly.jpg'): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+/**
+ * Faz download da imagem gerada no dispositivo (mantido por compatibilidade).
  */
 export function downloadImage(dataUrl: string, filename = 'decoracao-decoraly.png'): void {
   const link = document.createElement('a');
@@ -246,4 +260,37 @@ export function downloadImage(dataUrl: string, filename = 'decoracao-decoraly.pn
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
+}
+
+export function isIosDevice(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  return /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1);
+}
+
+/**
+ * Salva a foto exportada no melhor formato compatível com a Galeria do dispositivo:
+ * - iOS (Safari/PWA): abre a folha nativa (Web Share API) com "Salvar Imagem" direto para o app Fotos.
+ * - Android / Desktop: baixa um JPEG 95% via Blob/ObjectURL para indexação automática na Galeria/Downloads.
+ * Ponto único pronto para plugar @capacitor-community/media quando o app for empacotado nas lojas.
+ */
+export async function saveImageToGallery(
+  blob: Blob,
+  filename: string,
+  title = 'Decoração Decoraly'
+): Promise<'shared-ios' | 'downloaded' | 'cancelled'> {
+  if (isIosDevice() && typeof File !== 'undefined' && typeof navigator !== 'undefined') {
+    try {
+      const file = new File([blob], filename, { type: blob.type || 'image/jpeg' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title });
+        return 'shared-ios';
+      }
+    } catch (err: any) {
+      if (err?.name === 'AbortError') return 'cancelled';
+    }
+  }
+
+  downloadBlob(blob, filename);
+  return 'downloaded';
 }

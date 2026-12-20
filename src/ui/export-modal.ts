@@ -2,7 +2,8 @@ import {
   generateRomaneio,
   formatWhatsAppMessage,
   shareViaWhatsApp,
-  downloadImage,
+  downloadBlob,
+  saveImageToGallery,
   type WhatsAppMessageMode
 } from '../core/export-service';
 import {
@@ -164,13 +165,8 @@ export class ExportModal {
       await this.handleShareImage();
     });
 
-    this.btnDownload?.addEventListener('click', () => {
-      const exportData = this.getActiveExportData();
-      if (!exportData) return;
-      const title = document.getElementById('project-title-display')?.textContent?.trim() || 'decoracao-festa';
-      const baseSlug = title.toLowerCase().replace(/[^a-z0-9]/g, '-') || 'decoracao';
-      const filename = `${baseSlug}${exportData.suffix}.${exportData.ext}`;
-      downloadImage(exportData.dataUrl, filename);
+    this.btnDownload?.addEventListener('click', async () => {
+      await this.handleSavePhoto();
     });
 
     this.btnWhatsApp?.addEventListener('click', () => {
@@ -524,20 +520,51 @@ export class ExportModal {
     }
   }
 
+  private async dataUrlToGalleryJpegBlob(dataUrl: string): Promise<Blob> {
+    const canvas = await this.renderDataUrlToCanvas(dataUrl, 2160, 3840);
+    if (canvas) {
+      const jpg = await new Promise<Blob | null>((resolve) => {
+        canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.95);
+      });
+      if (jpg) return jpg;
+    }
+    return await fetch(dataUrl).then((r) => r.blob());
+  }
+
+  private async handleSavePhoto(): Promise<void> {
+    const exportData = this.getActiveExportData();
+    if (!exportData) return;
+
+    const title = document.getElementById('project-title-display')?.textContent?.trim() || 'Decoração Decoraly';
+    const baseSlug = title.toLowerCase().replace(/[^a-z0-9]/g, '-') || 'decoracao';
+    const jpgBlob = await this.dataUrlToGalleryJpegBlob(exportData.dataUrl);
+    const filename = `${baseSlug}${exportData.suffix}.jpg`;
+
+    const outcome = await saveImageToGallery(jpgBlob, filename, title);
+    if (outcome === 'downloaded' && this.btnDownload) {
+      const span = this.btnDownload.querySelector('span');
+      const prevText = span?.textContent || 'Salvar Foto';
+      if (span) span.textContent = 'Foto Salva!';
+      setTimeout(() => {
+        if (span) span.textContent = prevText;
+      }, 2200);
+    }
+  }
+
   async handleShareImage(): Promise<void> {
     const exportData = this.getActiveExportData();
     if (!exportData) return;
 
     const title = document.getElementById('project-title-display')?.textContent?.trim() || 'Decoração Decoraly';
     const baseSlug = title.toLowerCase().replace(/[^a-z0-9]/g, '-') || 'decoracao';
-    const safeFilename = `${baseSlug}${exportData.suffix}.${exportData.ext}`;
+    const safeFilename = `${baseSlug}${exportData.suffix}.jpg`;
 
-    const blob = await fetch(exportData.dataUrl).then((r) => r.blob());
+    const jpgBlob = await this.dataUrlToGalleryJpegBlob(exportData.dataUrl);
 
     try {
-      const file = new File([blob], safeFilename, { type: exportData.mimeType });
+      const file = new File([jpgBlob], safeFilename, { type: 'image/jpeg' });
 
-      // Web Share API nativo (WhatsApp, Stories, AirDrop, etc. no Celular)
+      // Web Share API nativo (WhatsApp, Stories, AirDrop, Galeria/Fotos no Celular)
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({
           files: [file],
@@ -553,15 +580,15 @@ export class ExportModal {
     // Fallback Área de Transferência (Desktop colar direto no WhatsApp Web com Ctrl+V; ClipboardItem exige image/png)
     try {
       if (navigator.clipboard && typeof ClipboardItem !== 'undefined') {
-        const pngBlob = await this.dataUrlToPngBlob(exportData.dataUrl, blob);
+        const pngBlob = await this.dataUrlToPngBlob(exportData.dataUrl, jpgBlob);
         await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })]);
         alert('Foto copiada para a área de transferência! Você já pode colar (Ctrl+V) no WhatsApp ou redes sociais.');
         return;
       }
     } catch {}
 
-    // Fallback Download direto
-    downloadImage(exportData.dataUrl, safeFilename);
+    // Fallback Download direto via Blob JPEG
+    downloadBlob(jpgBlob, safeFilename);
   }
 
   open(): void {

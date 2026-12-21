@@ -969,9 +969,18 @@
       <div class="modal-body export-modal-body">
         <div class="export-visual-col">
           <div class="export-preview-card">
-            <div class="export-preview-frame">
+            <div id="export-preview-frame" class="export-preview-frame" role="button" tabindex="0" aria-label="Abrir foto em tela cheia">
               <img id="export-preview-img" class="export-preview-img" alt="Prévia da Decoração (9:16)" />
               <div id="export-preview-badge" class="export-preview-badge">9:16 HD</div>
+              <div class="export-preview-expand-hint" aria-hidden="true">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="15 3 21 3 21 9"></polyline>
+                  <polyline points="9 21 3 21 3 15"></polyline>
+                  <line x1="21" y1="3" x2="14" y2="10"></line>
+                  <line x1="3" y1="21" x2="10" y2="14"></line>
+                </svg>
+                <span>Tela cheia</span>
+              </div>
               <div id="export-ai-loading" class="export-ai-loading" style="display: none;">
                 <div class="export-ai-spinner"></div>
                 <span>Aplicando realismo com IA...</span>
@@ -984,15 +993,32 @@
               <div class="export-lighting-label">Iluminação da foto realista</div>
               <div id="export-lighting-presets" class="export-lighting-presets" role="group" aria-label="Iluminação da foto realista">
                 <button type="button" class="export-lighting-chip active" data-lighting="clean_studio">
-                  <span class="lighting-dot lighting-dot-neutral" aria-hidden="true"></span>
+                  <svg class="lighting-icon lighting-icon-neutral" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"></path>
+                    <circle cx="12" cy="13" r="3"></circle>
+                  </svg>
                   <span>Foto Neutra</span>
                 </button>
                 <button type="button" class="export-lighting-chip" data-lighting="natural_day">
-                  <span class="lighting-dot lighting-dot-day" aria-hidden="true"></span>
+                  <svg class="lighting-icon lighting-icon-day" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="4"></circle>
+                    <path d="M12 2v2"></path>
+                    <path d="M12 20v2"></path>
+                    <path d="m4.93 4.93 1.41 1.41"></path>
+                    <path d="m17.66 17.66 1.41 1.41"></path>
+                    <path d="M2 12h2"></path>
+                    <path d="M20 12h2"></path>
+                    <path d="m6.34 17.66-1.41 1.41"></path>
+                    <path d="m19.07 4.93-1.41 1.41"></path>
+                  </svg>
                   <span>Festa de Dia</span>
                 </button>
                 <button type="button" class="export-lighting-chip" data-lighting="warm_hall">
-                  <span class="lighting-dot lighting-dot-warm" aria-hidden="true"></span>
+                  <svg class="lighting-icon lighting-icon-warm" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+                    <path d="M19 3v4"></path>
+                    <path d="M21 5h-4"></path>
+                  </svg>
                   <span>Festa à Noite</span>
                 </button>
               </div>
@@ -1088,6 +1114,22 @@
           </div>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- OVERLAY: Prévia da Foto em Tela Cheia (para visualizar / printar sem cortes) -->
+  <div id="export-fullscreen-overlay" class="modal-backdrop export-fullscreen-overlay" role="dialog" aria-modal="true" aria-label="Foto em tela cheia">
+    <div class="export-fullscreen-topbar">
+      <span class="export-fullscreen-hint">Toque na foto para esconder este menu</span>
+      <button type="button" id="btn-close-export-fullscreen" class="export-fullscreen-close" aria-label="Fechar tela cheia">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
+      </button>
+    </div>
+    <div id="export-fullscreen-stage" class="export-fullscreen-stage">
+      <img id="export-fullscreen-img" class="export-fullscreen-img" alt="Prévia da Decoração em tela cheia" />
     </div>
   </div>
 

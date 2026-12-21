@@ -28,8 +28,13 @@ const COLLAPSED_CHECKLIST_LIMIT = 5;
 export class ExportModal {
   canvasEngine: CanvasEngine;
   modalEl: HTMLElement | null;
+  previewFrameEl: HTMLElement | null;
   previewImgEl: HTMLImageElement | null;
   previewBadgeEl: HTMLElement | null;
+  fullscreenOverlayEl: HTMLElement | null;
+  fullscreenStageEl: HTMLElement | null;
+  fullscreenImgEl: HTMLImageElement | null;
+  btnCloseFullscreen: HTMLElement | null;
   aiLoadingEl: HTMLElement | null;
   viewToggleEl: HTMLElement | null;
   btnViewOriginal: HTMLButtonElement | null;
@@ -65,13 +70,20 @@ export class ExportModal {
   whatsappMode: WhatsAppMessageMode;
   private copyResetTimer: number | null;
   private memoryCache: Map<string, string>;
+  private boundSyncFullscreenViewport: () => void;
+  private boundHandleFullscreenKeydown: (e: KeyboardEvent) => void;
   currentRomaneio: ReturnType<typeof generateRomaneio> | null;
 
   constructor(canvasEngine: CanvasEngine) {
     this.canvasEngine = canvasEngine;
     this.modalEl = document.getElementById('export-modal');
+    this.previewFrameEl = document.getElementById('export-preview-frame');
     this.previewImgEl = document.getElementById('export-preview-img') as HTMLImageElement | null;
     this.previewBadgeEl = document.getElementById('export-preview-badge');
+    this.fullscreenOverlayEl = document.getElementById('export-fullscreen-overlay');
+    this.fullscreenStageEl = document.getElementById('export-fullscreen-stage');
+    this.fullscreenImgEl = document.getElementById('export-fullscreen-img') as HTMLImageElement | null;
+    this.btnCloseFullscreen = document.getElementById('btn-close-export-fullscreen');
     this.aiLoadingEl = document.getElementById('export-ai-loading');
     this.viewToggleEl = document.getElementById('export-view-toggle');
     this.btnViewOriginal = document.getElementById('btn-view-original') as HTMLButtonElement | null;
@@ -109,6 +121,12 @@ export class ExportModal {
     this.whatsappMode = 'summary';
     this.copyResetTimer = null;
     this.memoryCache = new Map();
+    this.boundSyncFullscreenViewport = () => this.syncFullscreenViewport();
+    this.boundHandleFullscreenKeydown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && this.fullscreenOverlayEl?.classList.contains('open')) {
+        this.closeFullscreenPreview();
+      }
+    };
     this.currentRomaneio = null;
 
     this.setupEvents();
@@ -118,6 +136,29 @@ export class ExportModal {
     this.btnClose?.addEventListener('click', () => this.close());
     this.modalEl?.addEventListener('click', (e) => {
       if (e.target === this.modalEl) this.close();
+    });
+
+    this.previewFrameEl?.addEventListener('click', () => {
+      if (this.isGeneratingAi) return;
+      this.openFullscreenPreview();
+    });
+    this.previewFrameEl?.addEventListener('keydown', (e) => {
+      if ((e.key === 'Enter' || e.key === ' ') && !this.isGeneratingAi) {
+        e.preventDefault();
+        this.openFullscreenPreview();
+      }
+    });
+
+    this.btnCloseFullscreen?.addEventListener('click', () => this.closeFullscreenPreview());
+    this.fullscreenOverlayEl?.addEventListener('click', (e) => {
+      if (e.target === this.fullscreenOverlayEl || e.target === this.fullscreenStageEl) {
+        this.closeFullscreenPreview();
+      }
+    });
+    this.fullscreenImgEl?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.fullscreenOverlayEl?.classList.toggle('clean-mode');
+      this.syncFullscreenViewport();
     });
 
     this.btnGenerateAi?.addEventListener('click', async () => {
@@ -704,7 +745,47 @@ export class ExportModal {
     }
   }
 
+  private syncFullscreenViewport(): void {
+    if (!this.fullscreenOverlayEl || !this.fullscreenOverlayEl.classList.contains('open')) return;
+    const vv = window.visualViewport;
+    if (vv && (!vv.scale || vv.scale <= 1.02)) {
+      this.fullscreenOverlayEl.style.top = `${Math.max(0, Math.round(vv.offsetTop))}px`;
+      this.fullscreenOverlayEl.style.height = `${Math.round(vv.height)}px`;
+    } else if (!vv) {
+      this.fullscreenOverlayEl.style.top = '0px';
+      this.fullscreenOverlayEl.style.height = '100dvh';
+    }
+  }
+
+  private openFullscreenPreview(): void {
+    const active = this.getActiveExportData();
+    if (!active || !this.fullscreenOverlayEl || !this.fullscreenImgEl) return;
+
+    this.fullscreenImgEl.src = active.dataUrl;
+    this.fullscreenOverlayEl.classList.remove('clean-mode');
+    this.fullscreenOverlayEl.classList.add('open');
+    this.syncFullscreenViewport();
+
+    window.visualViewport?.addEventListener('resize', this.boundSyncFullscreenViewport);
+    window.visualViewport?.addEventListener('scroll', this.boundSyncFullscreenViewport);
+    window.addEventListener('resize', this.boundSyncFullscreenViewport);
+    window.addEventListener('keydown', this.boundHandleFullscreenKeydown);
+  }
+
+  private closeFullscreenPreview(): void {
+    if (!this.fullscreenOverlayEl) return;
+    this.fullscreenOverlayEl.classList.remove('open', 'clean-mode');
+    this.fullscreenOverlayEl.style.top = '';
+    this.fullscreenOverlayEl.style.height = '';
+
+    window.visualViewport?.removeEventListener('resize', this.boundSyncFullscreenViewport);
+    window.visualViewport?.removeEventListener('scroll', this.boundSyncFullscreenViewport);
+    window.removeEventListener('resize', this.boundSyncFullscreenViewport);
+    window.removeEventListener('keydown', this.boundHandleFullscreenKeydown);
+  }
+
   close(): void {
+    this.closeFullscreenPreview();
     this.modalEl?.classList.remove('open');
   }
 }

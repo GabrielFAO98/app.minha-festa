@@ -22,7 +22,7 @@ body {
   background-color: #e9ecef;
   width: 100%;
   max-width: 100vw;
-  height: 100dvh;
+  height: 100%;
   overflow: hidden;
 }
 
@@ -31,11 +31,20 @@ body {
   flex-direction: column;
   width: 100%;
   max-width: 440px; /* Emulador de smartphone no desktop pequeno */
-  height: 100dvh;
+  height: 100%;
   position: relative;
   overflow: hidden;
   background-color: var(--bg-app);
   box-shadow: 0 0 40px rgba(0, 0, 0, 0.12), 0 0 0 1px var(--border-subtle);
+}
+
+@media (max-width: 899px) {
+  .app-shell {
+    position: fixed;
+    inset: 0;
+    height: auto;
+    max-width: 100%;
+  }
 }
 
 @media (max-width: 500px) {
@@ -280,9 +289,9 @@ body {
 /* WORKSPACE: Contêiner do Palco e das Barras Laterais */
 .studio-workspace {
   flex: 1;
+  min-height: 0;
   position: relative;
   width: 100%;
-  height: calc(100dvh - 52px);
   display: flex;
   overflow: hidden;
 }
@@ -334,7 +343,7 @@ body {
 /* BARRA FLUTUANTE DE AÇÕES DA PEÇA (MOBILE) */
 .item-actions-floating {
   position: absolute;
-  bottom: 54px; /* Fixada diretamente sobre o dock inferior (54px) */
+  bottom: calc(54px + env(safe-area-inset-bottom, 0px)); /* Fixada diretamente sobre o dock inferior */
   left: 0;
   right: 0;
   width: 100%;
@@ -760,7 +769,8 @@ body.cover-repositioning-active .btn-float-multiselect {
   .studio-workspace {
     display: flex;
     flex-direction: row;
-    height: calc(100dvh - 52px);
+    flex: 1;
+    min-height: 0;
   }
 
   .desktop-sidebar {

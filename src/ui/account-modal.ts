@@ -9,8 +9,8 @@ export interface AccountProfile {
 }
 
 export interface AccountModalCallbacks {
-  onOpenProjects: () => void;
-  onOpenMyInventory: () => void;
+  onOpenProjects?: () => void;
+  onOpenMyInventory?: () => void;
 }
 
 const USER_SILHOUETTE_SVG = `
@@ -81,8 +81,17 @@ async function compressAvatarFile(file: File): Promise<string> {
   });
 }
 
+type AccountModalView = 'main' | 'edit' | 'language' | 'terms' | 'privacy';
+
+const ACCOUNT_VIEW_TITLES: Record<AccountModalView, string> = {
+  main: 'Conta',
+  edit: 'Editar perfil',
+  language: 'Idioma',
+  terms: 'Termos de Uso',
+  privacy: 'Política de Privacidade'
+};
+
 export class AccountModal {
-  private callbacks: AccountModalCallbacks;
   private profile: AccountProfile;
 
   modalEl: HTMLElement | null;
@@ -91,6 +100,9 @@ export class AccountModal {
   modalTitleEl: HTMLElement | null;
   mainViewEl: HTMLElement | null;
   editViewEl: HTMLElement | null;
+  languageViewEl: HTMLElement | null;
+  termsViewEl: HTMLElement | null;
+  privacyViewEl: HTMLElement | null;
   homeAvatarEl: HTMLElement | null;
   homeNameEl: HTMLElement | null;
   homePlanEl: HTMLElement | null;
@@ -99,18 +111,17 @@ export class AccountModal {
   headingEl: HTMLElement | null;
   modalPlanEl: HTMLElement | null;
   btnOpenEdit: HTMLElement | null;
-  btnMenuEdit: HTMLElement | null;
+  btnOpenLanguage: HTMLElement | null;
+  btnOpenTerms: HTMLElement | null;
+  btnOpenPrivacy: HTMLElement | null;
   formEl: HTMLFormElement | null;
   nameInputEl: HTMLInputElement | null;
   photoInputEl: HTMLInputElement | null;
   btnChangePhoto: HTMLElement | null;
   btnRemovePhoto: HTMLElement | null;
   feedbackEl: HTMLElement | null;
-  btnGoProjects: HTMLElement | null;
-  btnGoInventory: HTMLElement | null;
 
-  constructor(callbacks: AccountModalCallbacks) {
-    this.callbacks = callbacks;
+  constructor(_callbacks: AccountModalCallbacks = {}) {
     this.profile = loadStoredProfile();
 
     this.modalEl = document.getElementById('account-modal');
@@ -119,6 +130,9 @@ export class AccountModal {
     this.modalTitleEl = document.getElementById('account-modal-title');
     this.mainViewEl = document.getElementById('account-view-main');
     this.editViewEl = document.getElementById('account-view-edit');
+    this.languageViewEl = document.getElementById('account-view-language');
+    this.termsViewEl = document.getElementById('account-view-terms');
+    this.privacyViewEl = document.getElementById('account-view-privacy');
     this.homeAvatarEl = document.getElementById('home-account-avatar');
     this.homeNameEl = document.getElementById('home-account-name');
     this.homePlanEl = document.getElementById('home-account-plan');
@@ -127,27 +141,36 @@ export class AccountModal {
     this.headingEl = document.getElementById('account-profile-heading');
     this.modalPlanEl = document.getElementById('account-profile-plan');
     this.btnOpenEdit = document.getElementById('btn-account-open-edit');
-    this.btnMenuEdit = document.getElementById('btn-account-menu-edit');
+    this.btnOpenLanguage = document.getElementById('btn-account-open-language');
+    this.btnOpenTerms = document.getElementById('btn-account-open-terms');
+    this.btnOpenPrivacy = document.getElementById('btn-account-open-privacy');
     this.formEl = document.getElementById('account-profile-form') as HTMLFormElement | null;
     this.nameInputEl = document.getElementById('account-display-name') as HTMLInputElement | null;
     this.photoInputEl = document.getElementById('account-photo-input') as HTMLInputElement | null;
     this.btnChangePhoto = document.getElementById('btn-account-change-photo');
     this.btnRemovePhoto = document.getElementById('btn-account-remove-photo');
     this.feedbackEl = document.getElementById('account-save-feedback');
-    this.btnGoProjects = document.getElementById('btn-account-go-projects');
-    this.btnGoInventory = document.getElementById('btn-account-go-inventory');
 
     this.setupEvents();
     this.syncUi();
   }
 
-  private setMode(mode: 'main' | 'edit'): void {
-    const isEdit = mode === 'edit';
-    if (this.mainViewEl) this.mainViewEl.style.display = isEdit ? 'none' : 'flex';
-    if (this.editViewEl) this.editViewEl.style.display = isEdit ? 'flex' : 'none';
-    if (this.btnBack) this.btnBack.style.display = isEdit ? 'inline-flex' : 'none';
-    if (this.modalTitleEl) this.modalTitleEl.textContent = isEdit ? 'Editar perfil' : 'Conta';
-    if (isEdit && this.nameInputEl) {
+  private setMode(mode: AccountModalView): void {
+    const viewMap: Record<AccountModalView, HTMLElement | null> = {
+      main: this.mainViewEl,
+      edit: this.editViewEl,
+      language: this.languageViewEl,
+      terms: this.termsViewEl,
+      privacy: this.privacyViewEl
+    };
+    (Object.keys(viewMap) as AccountModalView[]).forEach((key) => {
+      const el = viewMap[key];
+      if (el) el.style.display = key === mode ? 'flex' : 'none';
+    });
+
+    if (this.btnBack) this.btnBack.style.display = mode === 'main' ? 'none' : 'inline-flex';
+    if (this.modalTitleEl) this.modalTitleEl.textContent = ACCOUNT_VIEW_TITLES[mode];
+    if (mode === 'edit' && this.nameInputEl) {
       this.nameInputEl.value = this.profile.displayName;
       window.setTimeout(() => this.nameInputEl?.focus(), 60);
     }
@@ -161,7 +184,9 @@ export class AccountModal {
     });
 
     this.btnOpenEdit?.addEventListener('click', () => this.setMode('edit'));
-    this.btnMenuEdit?.addEventListener('click', () => this.setMode('edit'));
+    this.btnOpenLanguage?.addEventListener('click', () => this.setMode('language'));
+    this.btnOpenTerms?.addEventListener('click', () => this.setMode('terms'));
+    this.btnOpenPrivacy?.addEventListener('click', () => this.setMode('privacy'));
 
     this.btnChangePhoto?.addEventListener('click', () => {
       this.photoInputEl?.click();
@@ -198,16 +223,6 @@ export class AccountModal {
       this.syncUi();
       this.setMode('main');
       this.showFeedback('Perfil atualizado.');
-    });
-
-    this.btnGoProjects?.addEventListener('click', () => {
-      this.close();
-      this.callbacks.onOpenProjects();
-    });
-
-    this.btnGoInventory?.addEventListener('click', () => {
-      this.close();
-      this.callbacks.onOpenMyInventory();
     });
   }
 
@@ -268,10 +283,10 @@ export class AccountModal {
     }
   }
 
-  open(): void {
+  open(initialView: AccountModalView = 'main'): void {
     this.profile = loadStoredProfile();
     this.syncUi();
-    this.setMode('main');
+    this.setMode(initialView);
     if (this.feedbackEl) this.feedbackEl.style.display = 'none';
     this.modalEl?.classList.add('open');
   }

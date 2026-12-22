@@ -375,16 +375,7 @@ async function bootstrap() {
     }
   });
 
-  accountModal = new AccountModal({
-    onOpenProjects: () => {
-      projectsModal.openProjectsScreen(false);
-      screenManager.navigateTo('projects');
-    },
-    onOpenMyInventory: () => {
-      void myInventoryScreen?.open();
-      screenManager.navigateTo('my-inventory');
-    }
-  });
+  accountModal = new AccountModal();
 
   templatesScreen = new TemplatesScreen({
     onBack: () => {
@@ -436,7 +427,13 @@ async function bootstrap() {
       inventoryModal.open();
     },
     onOpenAccount: () => {
-      accountModal?.open();
+      accountModal?.open('main');
+    },
+    onOpenTerms: () => {
+      accountModal?.open('terms');
+    },
+    onOpenPrivacy: () => {
+      accountModal?.open('privacy');
     },
     onBeforeExitToHome: async () => {
       return true;

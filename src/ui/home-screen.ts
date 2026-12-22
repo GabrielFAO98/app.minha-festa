@@ -13,6 +13,8 @@ export interface HomeScreenCallbacks {
   onOpenMyInventory: () => Promise<void> | void;
   onQuickAddInventoryItem: () => void;
   onOpenAccount: () => void;
+  onOpenTerms?: () => void;
+  onOpenPrivacy?: () => void;
   onBeforeExitToHome?: () => Promise<boolean>;
   onReturnToHome?: () => void;
 }
@@ -51,13 +53,8 @@ export class HomeScreen {
   proBannerEl: HTMLElement | null;
   btnHeaderHome: HTMLElement | null;
   brandHeaderClick: HTMLElement | null;
-
-  // Barra inferior mobile
-  btnNavStart: HTMLElement | null;
-  btnNavProjects: HTMLElement | null;
-  btnNavCreate: HTMLElement | null;
-  btnNavBalloons: HTMLElement | null;
-  btnNavInventory: HTMLElement | null;
+  btnFooterTerms: HTMLElement | null;
+  btnFooterPrivacy: HTMLElement | null;
 
   private isVisible = true;
   private callbacks: HomeScreenCallbacks;
@@ -83,12 +80,8 @@ export class HomeScreen {
     this.proBannerEl = document.getElementById('home-pro-banner');
     this.btnHeaderHome = document.getElementById('btn-header-home');
     this.brandHeaderClick = document.getElementById('brand-header-click');
-
-    this.btnNavStart = document.getElementById('btn-home-nav-start');
-    this.btnNavProjects = document.getElementById('btn-home-nav-projects');
-    this.btnNavCreate = document.getElementById('btn-home-nav-create');
-    this.btnNavBalloons = document.getElementById('btn-home-nav-balloons');
-    this.btnNavInventory = document.getElementById('btn-home-nav-inventory');
+    this.btnFooterTerms = document.getElementById('btn-home-footer-terms');
+    this.btnFooterPrivacy = document.getElementById('btn-home-footer-privacy');
 
     this.setupEvents();
     this.renderTemplatesCarousel();
@@ -143,21 +136,12 @@ export class HomeScreen {
       this.callbacks.onOpenAccount();
     });
 
-    // Barra inferior mobile
-    this.btnNavStart?.addEventListener('click', () => {
-      (this.scrollAreaEl || this.homeEl)?.scrollTo({ top: 0, behavior: 'smooth' });
+    this.btnFooterTerms?.addEventListener('click', () => {
+      this.callbacks.onOpenTerms?.();
     });
-    this.btnNavProjects?.addEventListener('click', () => {
-      this.callbacks.onOpenProjects();
-    });
-    this.btnNavCreate?.addEventListener('click', () => {
-      void this.callbacks.onNewScene();
-    });
-    this.btnNavBalloons?.addEventListener('click', () => {
-      void this.callbacks.onOpenBalloonStudio();
-    });
-    this.btnNavInventory?.addEventListener('click', () => {
-      void this.callbacks.onOpenMyInventory();
+
+    this.btnFooterPrivacy?.addEventListener('click', () => {
+      this.callbacks.onOpenPrivacy?.();
     });
 
     // Retorno pelo header do editor

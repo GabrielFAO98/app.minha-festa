@@ -87,12 +87,19 @@ export class AccountModal {
 
   modalEl: HTMLElement | null;
   btnClose: HTMLElement | null;
+  btnBack: HTMLElement | null;
+  modalTitleEl: HTMLElement | null;
+  mainViewEl: HTMLElement | null;
+  editViewEl: HTMLElement | null;
   homeAvatarEl: HTMLElement | null;
   homeNameEl: HTMLElement | null;
   homePlanEl: HTMLElement | null;
   modalAvatarEl: HTMLElement | null;
+  editAvatarEl: HTMLElement | null;
   headingEl: HTMLElement | null;
-  subEl: HTMLElement | null;
+  modalPlanEl: HTMLElement | null;
+  btnOpenEdit: HTMLElement | null;
+  btnMenuEdit: HTMLElement | null;
   formEl: HTMLFormElement | null;
   nameInputEl: HTMLInputElement | null;
   photoInputEl: HTMLInputElement | null;
@@ -108,12 +115,19 @@ export class AccountModal {
 
     this.modalEl = document.getElementById('account-modal');
     this.btnClose = document.getElementById('btn-close-account-modal');
+    this.btnBack = document.getElementById('btn-account-back');
+    this.modalTitleEl = document.getElementById('account-modal-title');
+    this.mainViewEl = document.getElementById('account-view-main');
+    this.editViewEl = document.getElementById('account-view-edit');
     this.homeAvatarEl = document.getElementById('home-account-avatar');
     this.homeNameEl = document.getElementById('home-account-name');
     this.homePlanEl = document.getElementById('home-account-plan');
     this.modalAvatarEl = document.getElementById('account-modal-avatar');
+    this.editAvatarEl = document.getElementById('account-edit-avatar');
     this.headingEl = document.getElementById('account-profile-heading');
-    this.subEl = document.getElementById('account-profile-sub');
+    this.modalPlanEl = document.getElementById('account-profile-plan');
+    this.btnOpenEdit = document.getElementById('btn-account-open-edit');
+    this.btnMenuEdit = document.getElementById('btn-account-menu-edit');
     this.formEl = document.getElementById('account-profile-form') as HTMLFormElement | null;
     this.nameInputEl = document.getElementById('account-display-name') as HTMLInputElement | null;
     this.photoInputEl = document.getElementById('account-photo-input') as HTMLInputElement | null;
@@ -127,13 +141,33 @@ export class AccountModal {
     this.syncUi();
   }
 
+  private setMode(mode: 'main' | 'edit'): void {
+    const isEdit = mode === 'edit';
+    if (this.mainViewEl) this.mainViewEl.style.display = isEdit ? 'none' : 'flex';
+    if (this.editViewEl) this.editViewEl.style.display = isEdit ? 'flex' : 'none';
+    if (this.btnBack) this.btnBack.style.display = isEdit ? 'inline-flex' : 'none';
+    if (this.modalTitleEl) this.modalTitleEl.textContent = isEdit ? 'Editar perfil' : 'Conta';
+    if (isEdit && this.nameInputEl) {
+      this.nameInputEl.value = this.profile.displayName;
+      window.setTimeout(() => this.nameInputEl?.focus(), 60);
+    }
+  }
+
   private setupEvents(): void {
     this.btnClose?.addEventListener('click', () => this.close());
+    this.btnBack?.addEventListener('click', () => this.setMode('main'));
     this.modalEl?.addEventListener('click', (e) => {
       if (e.target === this.modalEl) this.close();
     });
 
+    this.btnOpenEdit?.addEventListener('click', () => this.setMode('edit'));
+    this.btnMenuEdit?.addEventListener('click', () => this.setMode('edit'));
+
     this.btnChangePhoto?.addEventListener('click', () => {
+      this.photoInputEl?.click();
+    });
+
+    this.editAvatarEl?.addEventListener('click', () => {
       this.photoInputEl?.click();
     });
 
@@ -146,7 +180,6 @@ export class AccountModal {
         this.profile.photoDataUrl = compressed;
         saveStoredProfile(this.profile);
         this.syncUi();
-        this.showFeedback('Foto atualizada.');
       } catch {
         this.showFeedback('Não foi possível carregar essa foto.');
       }
@@ -156,7 +189,6 @@ export class AccountModal {
       this.profile.photoDataUrl = null;
       saveStoredProfile(this.profile);
       this.syncUi();
-      this.showFeedback('Foto removida.');
     });
 
     this.formEl?.addEventListener('submit', (e) => {
@@ -164,7 +196,8 @@ export class AccountModal {
       this.profile.displayName = (this.nameInputEl?.value || '').trim();
       saveStoredProfile(this.profile);
       this.syncUi();
-      this.showFeedback('Perfil salvo com sucesso.');
+      this.setMode('main');
+      this.showFeedback('Perfil atualizado.');
     });
 
     this.btnGoProjects?.addEventListener('click', () => {
@@ -205,24 +238,27 @@ export class AccountModal {
   syncUi(): void {
     this.renderAvatarInto(this.homeAvatarEl, false);
     this.renderAvatarInto(this.modalAvatarEl, true);
+    this.renderAvatarInto(this.editAvatarEl, true);
+
+    const isPro = this.profile.plan === 'pro';
+    const planClass = isPro ? 'home-account-plan is-pro' : 'home-account-plan is-basic';
+    const planLabel = isPro ? '✦ Pro' : 'Basic';
 
     if (this.homeNameEl) {
       this.homeNameEl.textContent = this.profile.displayName || 'Minha conta';
     }
 
     if (this.homePlanEl) {
-      const isPro = this.profile.plan === 'pro';
-      this.homePlanEl.className = isPro ? 'home-account-plan is-pro' : 'home-account-plan is-basic';
-      this.homePlanEl.textContent = isPro ? '✦ Pro' : 'Basic';
+      this.homePlanEl.className = planClass;
+      this.homePlanEl.textContent = planLabel;
     }
 
     if (this.headingEl) {
-      this.headingEl.textContent = this.profile.displayName || 'Minha Conta';
+      this.headingEl.textContent = this.profile.displayName || 'Minha conta';
     }
-    if (this.subEl) {
-      this.subEl.textContent = this.profile.displayName
-        ? 'Perfil salvo neste aparelho'
-        : 'Adicione seu nome ou o da sua empresa';
+    if (this.modalPlanEl) {
+      this.modalPlanEl.className = planClass;
+      this.modalPlanEl.textContent = planLabel;
     }
     if (this.nameInputEl) {
       this.nameInputEl.value = this.profile.displayName;
@@ -235,6 +271,7 @@ export class AccountModal {
   open(): void {
     this.profile = loadStoredProfile();
     this.syncUi();
+    this.setMode('main');
     if (this.feedbackEl) this.feedbackEl.style.display = 'none';
     this.modalEl?.classList.add('open');
   }

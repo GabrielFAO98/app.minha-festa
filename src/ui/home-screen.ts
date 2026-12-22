@@ -33,6 +33,7 @@ function formatRelativeDate(timestamp?: number): string {
 
 export class HomeScreen {
   homeEl: HTMLElement | null;
+  scrollAreaEl: HTMLElement | null;
   btnAccount: HTMLElement | null;
   cardNewScene: HTMLElement | null;
   cardBalloonStudio: HTMLElement | null;
@@ -64,6 +65,7 @@ export class HomeScreen {
   constructor(callbacks: HomeScreenCallbacks) {
     this.callbacks = callbacks;
     this.homeEl = document.getElementById('home-screen');
+    this.scrollAreaEl = document.getElementById('home-scroll-area');
     this.btnAccount = document.getElementById('btn-home-account');
     this.cardNewScene = document.getElementById('btn-home-new-scene');
     this.cardBalloonStudio = document.getElementById('home-balloon-banner');
@@ -143,7 +145,7 @@ export class HomeScreen {
 
     // Barra inferior mobile
     this.btnNavStart?.addEventListener('click', () => {
-      this.homeEl?.scrollTo({ top: 0, behavior: 'smooth' });
+      (this.scrollAreaEl || this.homeEl)?.scrollTo({ top: 0, behavior: 'smooth' });
     });
     this.btnNavProjects?.addEventListener('click', () => {
       this.callbacks.onOpenProjects();

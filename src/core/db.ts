@@ -108,7 +108,6 @@ export async function addCustomItem(itemData: Partial<PresetItem>): Promise<Pres
     heightCm: Number(itemData.heightCm) || 50,
     previewUrl: itemData.previewUrl || '',
     isCustom: true,
-    stockQuantity: Number(itemData.stockQuantity) || 1,
     rentalPrice: Number(itemData.rentalPrice) || 0,
     notes: itemData.notes || '',
     createdAt: Date.now()
@@ -130,7 +129,6 @@ export async function updateCustomItem(id: string, itemData: Partial<PresetItem>
     widthCm: itemData.widthCm !== undefined ? Number(itemData.widthCm) : item.widthCm,
     heightCm: itemData.heightCm !== undefined ? Number(itemData.heightCm) : item.heightCm,
     previewUrl: itemData.previewUrl !== undefined ? itemData.previewUrl : item.previewUrl,
-    stockQuantity: itemData.stockQuantity !== undefined ? Number(itemData.stockQuantity) : item.stockQuantity,
     rentalPrice: itemData.rentalPrice !== undefined ? Number(itemData.rentalPrice) : item.rentalPrice,
     notes: itemData.notes !== undefined ? itemData.notes : item.notes
   };

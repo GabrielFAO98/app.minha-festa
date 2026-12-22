@@ -27,7 +27,6 @@ describe('backup-service', () => {
       heightCm: 80,
       previewUrl: '/items/c.png',
       isCustom: false,
-      stockQuantity: 1,
       rentalPrice: 40
     });
     await db.covers.put({
@@ -73,7 +72,6 @@ describe('backup-service', () => {
       heightCm: 80,
       previewUrl: '/items/c.png',
       isCustom: false,
-      stockQuantity: 1,
       rentalPrice: 40
     });
     await saveProject({ id: 'proj-local', title: 'Projeto Local', elements: [] });
@@ -94,7 +92,6 @@ describe('backup-service', () => {
             heightCm: 40,
             previewUrl: 'data:image/webp;base64,vaso',
             isCustom: true,
-            stockQuantity: 1,
             rentalPrice: 35
           }
         ],

@@ -121,47 +121,46 @@
   color: var(--text-muted);
 }
 
-.form-label-optional {
-  font-weight: 500;
-  color: var(--text-dim);
+.form-label-required {
+  color: #dc2626;
+  font-weight: 700;
 }
 
-/* Dropdown de campos opcionais (Medidas, Estoque, Valor) */
-.inventory-optional-details {
+.form-field-error {
+  margin: 0;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #dc2626;
+  line-height: 1.3;
+}
+
+.form-input.is-invalid {
+  border-color: #dc2626;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.12);
+}
+
+/* Seção exposta e organizada de Medidas e Valor */
+.inventory-specs-card {
+  padding: 14px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   background-color: var(--bg-surface-elevated);
-  overflow: hidden;
-  transition: border-color var(--transition-fast);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
-.inventory-optional-details[open] {
-  border-color: rgba(181, 137, 56, 0.45);
-}
-
-.inventory-optional-summary {
-  list-style: none;
-  min-height: 46px;
-  padding: 10px 14px;
+.inventory-specs-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  cursor: pointer;
-  user-select: none;
-  color: var(--text-main);
-  font-size: 0.84rem;
-  font-weight: 600;
-}
-
-.inventory-optional-summary::-webkit-details-marker {
-  display: none;
-}
-
-.inventory-optional-title {
-  display: inline-flex;
-  align-items: center;
   gap: 8px;
+}
+
+.inventory-specs-title {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-main);
 }
 
 .inventory-optional-badge {
@@ -173,31 +172,15 @@
   border-radius: var(--radius-full);
 }
 
-.inventory-optional-chevron {
-  color: var(--text-muted);
-  flex-shrink: 0;
-  transition: transform 0.2s ease;
-}
-
-.inventory-optional-details[open] .inventory-optional-chevron {
-  transform: rotate(180deg);
-  color: var(--primary);
-}
-
-.inventory-optional-content {
-  padding: 4px 14px 14px;
-  border-top: 1px solid var(--border-subtle);
+.inventory-specs-card .form-input {
   background-color: var(--bg-surface);
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
 }
 
 .inventory-optional-hint {
-  font-size: 0.74rem;
+  margin: -2px 0 0;
+  font-size: 0.73rem;
   line-height: 1.35;
   color: var(--text-muted);
-  margin-top: 8px;
 }
 
 .form-input, .form-select, .form-textarea {

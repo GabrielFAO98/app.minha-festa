@@ -71,7 +71,6 @@ export interface PresetItem {
   heightCm: number;
   previewUrl: string;
   isCustom: boolean;
-  stockQuantity: number;
   rentalPrice: number;
   notes?: string;
   createdAt?: number;

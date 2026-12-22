@@ -116,8 +116,8 @@ async function main() {
       const blob = await removeBackground(fileUrl);
       const rawCutBuffer = Buffer.from(await blob.arrayBuffer());
 
-      // 2. Auto-Trim milimétrico e exportação WebP com sharp
-      console.log('      Aplicando auto-trim milimétrico e otimização WebP...');
+      // 2. Auto-Trim milimÃ©trico e exportaÃ§Ã£o WebP com sharp
+      console.log('      Aplicando auto-trim milimÃ©trico e otimizaÃ§Ã£o WebP...');
       const trimmedBuffer = await sharp(rawCutBuffer).trim().webp({ quality: 90 }).toBuffer();
       fs.writeFileSync(outputPath, trimmedBuffer);
 
@@ -126,18 +126,18 @@ async function main() {
 
       const origSize = (fs.statSync(rawPath).size / 1024).toFixed(1);
       const newSize = (fs.statSync(outputPath).size / 1024).toFixed(1);
-      console.log(`      Resolução final: ${metadata.width}x${metadata.height}px | Tamanho: ${origSize} KB -> ${newSize} KB`);
+      console.log(`      ResoluÃ§Ã£o final: ${metadata.width}x${metadata.height}px | Tamanho: ${origSize} KB -> ${newSize} KB`);
 
       // 3. Mover original para _processados
       const processedDest = path.join(PROCESSED_DIR, `${Date.now()}_${file}`);
       fs.renameSync(rawPath, processedDest);
 
       if (bothSizes || category === 'displays') {
-        // Gera versão Chão
+        // Gera versÃ£o ChÃ£o
         const floorWidth = Math.round(ratio * heightFloor);
         newPresetEntries.push({
           id: `preset-display-chao-${slug}`,
-          name: `Display de Chão ${theme ? theme + ' - ' : ''}${baseName}`,
+          name: `Display de ChÃ£o ${theme ? theme + ' - ' : ''}${baseName}`,
           category,
           type,
           svgRole: 'photo',
@@ -145,11 +145,10 @@ async function main() {
           heightCm: heightFloor,
           previewUrl: `/items/${outputFilename}`,
           isCustom: false,
-          stockQuantity: 1,
           rentalPrice: 28
         });
 
-        // Gera versão Mesa
+        // Gera versÃ£o Mesa
         const tableWidth = Math.round(ratio * heightTable);
         newPresetEntries.push({
           id: `preset-display-mesa-${slug}`,
@@ -161,7 +160,6 @@ async function main() {
           heightCm: heightTable,
           previewUrl: `/items/${outputFilename}`,
           isCustom: false,
-          stockQuantity: 1,
           rentalPrice: 12
         });
       } else {
@@ -176,7 +174,6 @@ async function main() {
           heightCm: heightFloor,
           previewUrl: `/items/${outputFilename}`,
           isCustom: false,
-          stockQuantity: 1,
           rentalPrice: 30
         });
       }
@@ -222,7 +219,6 @@ async function main() {
     heightCm: ${entry.heightCm},
     previewUrl: '${entry.previewUrl}',
     isCustom: false,
-    stockQuantity: ${entry.stockQuantity},
     rentalPrice: ${entry.rentalPrice}
   }`
     )
@@ -236,8 +232,8 @@ async function main() {
     presetsContent.substring(0, closingIndex).trimEnd() + insertion + presetsContent.substring(closingIndex);
 
   fs.writeFileSync(PRESETS_FILE, updatedPresetsContent, 'utf8');
-  console.log('Catálogo presets-data.ts atualizado com sucesso!');
-  console.log('\nTudo pronto! Os itens foram adicionados ao estúdio com dimensões reais em centímetros.\n');
+  console.log('CatÃ¡logo presets-data.ts atualizado com sucesso!');
+  console.log('\nTudo pronto! Os itens foram adicionados ao estÃºdio com dimensÃµes reais em centÃ­metros.\n');
 }
 
 main().catch((err) => {

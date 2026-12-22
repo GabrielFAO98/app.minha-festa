@@ -12,7 +12,6 @@ function makeElement(overrides: Partial<SceneElement> = {}): SceneElement {
     heightCm: 80,
     previewUrl: '/items/cilindro.png',
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 40,
     x: 100,
     y: 200,

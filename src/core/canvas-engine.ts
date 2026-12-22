@@ -3772,7 +3772,6 @@ export class CanvasEngine {
         name: updatedItem.name,
         category: updatedItem.category,
         rentalPrice: updatedItem.rentalPrice,
-        stockQuantity: updatedItem.stockQuantity,
         widthCm: updatedItem.widthCm,
         heightCm: updatedItem.heightCm
       };

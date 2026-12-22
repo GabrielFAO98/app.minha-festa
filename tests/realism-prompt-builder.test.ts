@@ -12,7 +12,6 @@ function makeEl(overrides: Partial<SceneElement>): SceneElement {
     heightCm: 40,
     previewUrl: '/items/a.png',
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 0,
     x: 540,
     y: 1200,

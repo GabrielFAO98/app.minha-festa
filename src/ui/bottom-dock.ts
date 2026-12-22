@@ -571,8 +571,6 @@ export class BottomDock {
       <div class="my-item-card-title">${item.name}</div>
       <div class="my-item-card-meta">
         <span>${item.widthCm}x${item.heightCm} cm</span>
-        <span>•</span>
-        <span>Qtd: ${item.stockQuantity || 1}</span>
       </div>
       ${priceText ? `<div class="my-item-card-price">${priceText}</div>` : ''}
       <button type="button" class="btn-card-edit" data-edit-id="${item.id}">

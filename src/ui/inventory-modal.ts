@@ -30,9 +30,10 @@ export class InventoryModal {
   btnRefineCutout: HTMLButtonElement | null;
   btnRestoreOriginal: HTMLButtonElement | null;
 
+  nameInputEl: HTMLInputElement | null;
+  nameErrorEl: HTMLElement | null;
   widthInputEl: HTMLInputElement | null;
   heightInputEl: HTMLInputElement | null;
-  optionalDetailsEl: HTMLDetailsElement | null;
 
   currentImageData: string | null;
   originalImageData: string | null;
@@ -69,9 +70,10 @@ export class InventoryModal {
     this.btnRefineCutout = document.getElementById('btn-refine-bg-cutout') as HTMLButtonElement | null;
     this.btnRestoreOriginal = document.getElementById('btn-restore-bg-original') as HTMLButtonElement | null;
 
+    this.nameInputEl = document.getElementById('item-name-input') as HTMLInputElement | null;
+    this.nameErrorEl = document.getElementById('item-name-error');
     this.widthInputEl = document.getElementById('item-width-input') as HTMLInputElement | null;
     this.heightInputEl = document.getElementById('item-height-input') as HTMLInputElement | null;
-    this.optionalDetailsEl = document.getElementById('inventory-optional-details') as HTMLDetailsElement | null;
 
     this.currentImageData = null;
     this.originalImageData = null;
@@ -288,6 +290,10 @@ export class InventoryModal {
       if (e.target === this.modalEl && !this.isProcessingBg) this.close();
     });
 
+    this.nameInputEl?.addEventListener('input', () => {
+      this.setNameError(false);
+    });
+
     this.widthInputEl?.addEventListener('input', () => {
       this.hasManualDimensions = true;
     });
@@ -336,23 +342,27 @@ export class InventoryModal {
         return;
       }
 
-      const nameInput = document.getElementById('item-name-input') as HTMLInputElement | null;
+      const nameInput = this.nameInputEl || (document.getElementById('item-name-input') as HTMLInputElement | null);
       const categoryInput = document.getElementById('item-category-input') as HTMLSelectElement | null;
       const widthInput = document.getElementById('item-width-input') as HTMLInputElement | null;
       const heightInput = document.getElementById('item-height-input') as HTMLInputElement | null;
-      const stockInput = document.getElementById('item-stock-input') as HTMLInputElement | null;
       const priceInput = document.getElementById('item-price-input') as HTMLInputElement | null;
+
+      const name = (nameInput?.value || '').trim();
+      if (!name) {
+        this.setNameError(true);
+        nameInput?.focus();
+        return;
+      }
+      this.setNameError(false);
 
       const rawWidth = widthInput?.value.trim() ? Number(widthInput.value) : NaN;
       const rawHeight = heightInput?.value.trim() ? Number(heightInput.value) : NaN;
-      const rawStock = stockInput?.value.trim() ? Number(stockInput.value) : NaN;
       const rawPrice = priceInput?.value.trim() ? Number(priceInput.value) : NaN;
 
-      const name = nameInput?.value.trim() || 'Nova Peça';
       const category = categoryInput?.value || 'paineis';
       const widthCm = Number.isFinite(rawWidth) && rawWidth > 0 ? Math.round(rawWidth) : 60;
       const heightCm = Number.isFinite(rawHeight) && rawHeight > 0 ? Math.round(rawHeight) : this.defaultHeightCm;
-      const stockQuantity = Number.isFinite(rawStock) && rawStock > 0 ? Math.round(rawStock) : 1;
       const rentalPrice = Number.isFinite(rawPrice) && rawPrice >= 0 ? rawPrice : 0;
 
       // Fotos próprias do usuário sempre usam recorte por alpha real ('generic'),
@@ -370,7 +380,6 @@ export class InventoryModal {
             widthCm,
             heightCm,
             previewUrl: this.currentImageData,
-            stockQuantity,
             rentalPrice
           });
           this.close();
@@ -386,7 +395,6 @@ export class InventoryModal {
             widthCm,
             heightCm,
             previewUrl: this.currentImageData,
-            stockQuantity,
             rentalPrice
           });
           this.close();
@@ -403,9 +411,16 @@ export class InventoryModal {
     });
   }
 
+  private setNameError(show: boolean): void {
+    this.nameInputEl?.classList.toggle('is-invalid', show);
+    if (this.nameErrorEl) {
+      this.nameErrorEl.style.display = show ? 'block' : 'none';
+    }
+  }
+
   open(itemToEdit?: PresetItem): void {
     this.hasManualDimensions = false;
-    if (this.optionalDetailsEl) this.optionalDetailsEl.open = false;
+    this.setNameError(false);
 
     if (itemToEdit) {
       this.editingItemId = itemToEdit.id;
@@ -414,9 +429,8 @@ export class InventoryModal {
       if (this.titleEl) this.titleEl.textContent = 'Editar Peça do Acervo';
       this.setSavingState(false);
 
-      const nameInput = document.getElementById('item-name-input') as HTMLInputElement | null;
+      const nameInput = this.nameInputEl || (document.getElementById('item-name-input') as HTMLInputElement | null);
       const categoryInput = document.getElementById('item-category-input') as HTMLSelectElement | null;
-      const stockInput = document.getElementById('item-stock-input') as HTMLInputElement | null;
       const priceInput = document.getElementById('item-price-input') as HTMLInputElement | null;
 
       if (nameInput) nameInput.value = itemToEdit.name;
@@ -429,7 +443,6 @@ export class InventoryModal {
         this.heightInputEl.value = itemToEdit.heightCm ? String(itemToEdit.heightCm) : '';
         this.heightInputEl.placeholder = '80';
       }
-      if (stockInput) stockInput.value = itemToEdit.stockQuantity ? String(itemToEdit.stockQuantity) : '';
       if (priceInput) priceInput.value = itemToEdit.rentalPrice ? String(itemToEdit.rentalPrice) : '';
 
       if (itemToEdit.previewUrl) {
@@ -459,6 +472,7 @@ export class InventoryModal {
   resetForm(): void {
     this.sessionSeq++;
     this.formEl?.reset();
+    this.setNameError(false);
     this.currentImageData = null;
     this.originalImageData = null;
     this.untrimmedCutoutData = null;
@@ -466,7 +480,6 @@ export class InventoryModal {
     this.isSaving = false;
     this.hasManualDimensions = false;
     this.defaultHeightCm = 80;
-    if (this.optionalDetailsEl) this.optionalDetailsEl.open = false;
     if (this.widthInputEl) this.widthInputEl.placeholder = '60';
     if (this.heightInputEl) this.heightInputEl.placeholder = '80';
     this.setPreviewImage(null);

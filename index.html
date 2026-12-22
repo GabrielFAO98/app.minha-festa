@@ -183,7 +183,7 @@
                 <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                   <path d="M12 2l2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2z"></path>
                 </svg>
-                Recorte automático IA
+                Recorte automático
               </span>
               <h3 class="home-acervo-headline">Suas peças reais nos cenários</h3>
               <p class="home-acervo-sub">Tire foto, remova o fundo e organize medidas e valores.</p>
@@ -1301,8 +1301,9 @@
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="item-name-input">Nome da Peça <span class="form-label-optional">(opcional)</span></label>
-          <input type="text" id="item-name-input" class="form-input" placeholder="Ex: Mesa Sextavada Dourada" />
+          <label class="form-label" for="item-name-input">Nome da Peça <span class="form-label-required" aria-hidden="true">*</span></label>
+          <input type="text" id="item-name-input" class="form-input" placeholder="Ex: Mesa Sextavada Dourada" required autocomplete="off" />
+          <p id="item-name-error" class="form-field-error" style="display: none;">Informe o nome da peça para continuar.</p>
         </div>
 
         <div class="form-group">
@@ -1318,43 +1319,30 @@
           </select>
         </div>
 
-        <details id="inventory-optional-details" class="inventory-optional-details">
-          <summary class="inventory-optional-summary">
-            <span class="inventory-optional-title">
-              Medidas, estoque e valor
-              <span class="inventory-optional-badge">Opcional</span>
-            </span>
-            <svg class="inventory-optional-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <polyline points="6 9 12 15 18 9"></polyline>
-            </svg>
-          </summary>
+        <div class="inventory-specs-card">
+          <div class="inventory-specs-head">
+            <span class="inventory-specs-title">Medidas e valor</span>
+            <span class="inventory-optional-badge">Opcional</span>
+          </div>
 
-          <div class="inventory-optional-content">
-            <p class="inventory-optional-hint">Se não preencher, a peça entra com medida padrão proporcional e estoque 1.</p>
-
-            <div class="form-row">
-              <div class="form-group">
-                <label class="form-label" for="item-width-input">Largura (cm)</label>
-                <input type="number" id="item-width-input" class="form-input" placeholder="60" min="1" step="1" />
-              </div>
-              <div class="form-group">
-                <label class="form-label" for="item-height-input">Altura (cm)</label>
-                <input type="number" id="item-height-input" class="form-input" placeholder="80" min="1" step="1" />
-              </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label" for="item-width-input">Largura (cm)</label>
+              <input type="number" id="item-width-input" class="form-input" placeholder="60" min="1" step="1" />
             </div>
-
-            <div class="form-row">
-              <div class="form-group">
-                <label class="form-label" for="item-stock-input">Qtd. Estoque</label>
-                <input type="number" id="item-stock-input" class="form-input" placeholder="1" min="1" step="1" />
-              </div>
-              <div class="form-group">
-                <label class="form-label" for="item-price-input">Valor de Locação (R$)</label>
-                <input type="number" id="item-price-input" class="form-input" placeholder="0,00" step="0.5" min="0" />
-              </div>
+            <div class="form-group">
+              <label class="form-label" for="item-height-input">Altura (cm)</label>
+              <input type="number" id="item-height-input" class="form-input" placeholder="80" min="1" step="1" />
             </div>
           </div>
-        </details>
+
+          <div class="form-group">
+            <label class="form-label" for="item-price-input">Valor de Locação (R$)</label>
+            <input type="number" id="item-price-input" class="form-input" placeholder="0,00" step="0.5" min="0" />
+          </div>
+
+          <p class="inventory-optional-hint">Se não preencher as medidas, usamos a proporção padrão da foto.</p>
+        </div>
 
         <button type="submit" id="btn-save-inventory" class="btn-primary inventory-save-btn">
           Salvar no Meu Acervo

@@ -35,7 +35,7 @@ import {
   SVG_DISPLAY_BUTTERFLY_3D
 } from './svg-decor';
 export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
-  // 1. PAINÉIS
+  // 1. PAINÃ‰IS
   {
     id: 'preset-painel-redondo',
     name: 'Painel Redondo',
@@ -45,7 +45,6 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 190,
     previewUrl: svgToDataUrl(SVG_PANEL_ROUND),
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 60
   },
   {
@@ -57,7 +56,6 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 200,
     previewUrl: svgToDataUrl(SVG_PANEL_ARCH),
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 55
   },
   {
@@ -69,7 +67,6 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 200,
     previewUrl: svgToDataUrl(SVG_PANEL_RECT),
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 55
   },
   {
@@ -81,7 +78,6 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 130,
     previewUrl: svgToDataUrl(SVG_PANEL_HORIZONTAL),
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 65
   },
   {
@@ -94,19 +90,17 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 210,
     previewUrl: '/items/painel-arco-ripado.png',
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 65
   },
   {
     id: 'preset-painel-meia-lua',
-    name: 'Painel Meia-lua / Assimétrico',
+    name: 'Painel Meia-lua / AssimÃ©trico',
     category: 'paineis',
     type: 'panel_half_moon',
     widthCm: 100,
     heightCm: 200,
     previewUrl: svgToDataUrl(SVG_PANEL_HALF_MOON),
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 55
   },
   {
@@ -120,7 +114,6 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 180,
     previewUrl: '/items/moinho-mdf-marrom.png',
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 65
   },
   {
@@ -134,7 +127,6 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 180,
     previewUrl: '/items/moinho-mdf-branco.png',
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 65
   },
   {
@@ -148,7 +140,6 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 180,
     previewUrl: '/items/moinho-mdf-bege.png',
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 65
   },
 
@@ -162,7 +153,6 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 80,
     previewUrl: svgToDataUrl(SVG_CYLINDER_G),
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 30
   },
   {
@@ -174,7 +164,6 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 60,
     previewUrl: svgToDataUrl(SVG_CYLINDER_M),
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 25
   },
   {
@@ -186,7 +175,6 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 45,
     previewUrl: svgToDataUrl(SVG_CYLINDER_P),
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 20
   },
   {
@@ -198,7 +186,6 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 45,
     previewUrl: svgToDataUrl(SVG_CUBE_P),
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 22
   },
   {
@@ -210,7 +197,6 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 60,
     previewUrl: svgToDataUrl(SVG_CUBE_M),
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 28
   },
   {
@@ -222,48 +208,44 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 80,
     previewUrl: svgToDataUrl(SVG_CUBE_G),
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 35
   },
   {
     id: 'preset-mesa-organica-feijao',
-    name: 'Mesa Orgânica Feijão Baixa',
+    name: 'Mesa OrgÃ¢nica FeijÃ£o Baixa',
     category: 'mesas',
     type: 'table_organic_bean',
     widthCm: 100,
     heightCm: 60,
     previewUrl: svgToDataUrl(SVG_TABLE_ORGANIC_BEAN_P),
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 50
   },
   {
     id: 'preset-mesa-organica-feijao-m',
-    name: 'Mesa Orgânica Feijão Média',
+    name: 'Mesa OrgÃ¢nica FeijÃ£o MÃ©dia',
     category: 'mesas',
     type: 'table_organic_bean_m',
     widthCm: 100,
     heightCm: 75,
     previewUrl: svgToDataUrl(SVG_TABLE_ORGANIC_BEAN_M),
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 60
   },
   {
     id: 'preset-mesa-organica-feijao-g',
-    name: 'Mesa Orgânica Feijão Alta',
+    name: 'Mesa OrgÃ¢nica FeijÃ£o Alta',
     category: 'mesas',
     type: 'table_organic_bean_g',
     widthCm: 100,
     heightCm: 90,
     previewUrl: svgToDataUrl(SVG_TABLE_ORGANIC_BEAN_G),
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 70
   },
   {
     id: 'preset-mesa-sobreposicao-ondulada',
-    name: 'Mesa com Sobreposição Ondulada',
+    name: 'Mesa com SobreposiÃ§Ã£o Ondulada',
     category: 'mesas',
     type: 'table_skirt_scallop',
     widthCm: 150,
@@ -271,7 +253,6 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     previewUrl: svgToDataUrl(SVG_TABLE_SKIRT_SCALLOP),
     customColor: '#f472b6',
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 85
   },
   {
@@ -284,7 +265,6 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     previewUrl: svgToDataUrl(SVG_TABLE_SKIRT_STRAIGHT),
     customColor: '#facc15',
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 80
   },
   {
@@ -298,12 +278,11 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 117,
     previewUrl: '/items/escada-pinus.png',
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 45
   },
   {
     id: 'preset-mesa-bistro-mdf',
-    name: 'Mesa Bistrô Redonda MDF',
+    name: 'Mesa BistrÃ´ Redonda MDF',
     category: 'mesas',
     type: 'table_side',
     svgRole: 'photo',
@@ -312,7 +291,6 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 75,
     previewUrl: '/items/mesa-bistro-mdf.png',
     isCustom: false,
-    stockQuantity: 2,
     rentalPrice: 35
   },
   {
@@ -326,7 +304,6 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 85,
     previewUrl: '/items/mesa-pedestal-pinus-g.png',
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 35
   },
   {
@@ -340,7 +317,6 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 70,
     previewUrl: '/items/mesa-pedestal-pinus-m.png',
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 30
   },
   {
@@ -354,7 +330,6 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 55,
     previewUrl: '/items/mesa-pedestal-pinus-p.png',
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 25
   },
   {
@@ -368,12 +343,11 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 80,
     previewUrl: '/items/mesa-cone-ripada.png',
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 45
   },
 
 
-  // 4. BALÕES E ARCOS ORGÂNICOS DESCONSTRUÍDOS (10 MODELOS REALISTAS DO ESTÚDIO)
+  // 4. BALÃ•ES E ARCOS ORGÃ‚NICOS DESCONSTRUÃDOS (10 MODELOS REALISTAS DO ESTÃšDIO)
   ...BALLOON_STUDIO_TEMPLATES.map((tmpl) => {
     const rendered = renderArrangementSvg(tmpl.pieces, tmpl.palette, { hasFloorShadow: false });
     return {
@@ -386,7 +360,6 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
       heightCm: tmpl.defaultHeightCm,
       previewUrl: arrangementSvgToDataUrl(rendered.svg),
       isCustom: false,
-      stockQuantity: 1,
       rentalPrice: tmpl.defaultHeightCm >= 200 ? 120 : (tmpl.defaultHeightCm >= 100 ? 90 : 50),
       modularColors: [tmpl.palette.A, tmpl.palette.B, tmpl.palette.C, tmpl.palette.D]
     };
@@ -402,7 +375,6 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 200,
     previewUrl: svgToDataUrl(SVG_RUG_RECT_250x200),
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 60
   },
   {
@@ -414,19 +386,17 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 70,
     previewUrl: svgToDataUrl(SVG_RUG_OVAL),
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 35
   },
   {
     id: 'preset-tapete-redondo-pelucia',
-    name: 'Tapete Redondo Pelúcia Branco',
+    name: 'Tapete Redondo PelÃºcia Branco',
     category: 'tapetes',
     type: 'rug_plush',
     widthCm: 150,
     heightCm: 50,
     previewUrl: svgToDataUrl(SVG_TAPETE_PELUCIA_BRANCO),
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 40
   },
   {
@@ -439,7 +409,6 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 47,
     previewUrl: '/items/tapete-redondo-juta-sisal.webp',
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 45
   },
 
@@ -453,7 +422,6 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 25,
     previewUrl: '/items/vaso-garrafinha-branco-1.png',
     isCustom: false,
-    stockQuantity: 4,
     rentalPrice: 15
   },
   {
@@ -465,7 +433,6 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 30,
     previewUrl: '/items/vaso-garrafinha-branco-2.png',
     isCustom: false,
-    stockQuantity: 4,
     rentalPrice: 15
   },
   {
@@ -477,14 +444,13 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 32,
     previewUrl: '/items/vaso-garrafinha-branco-3.png',
     isCustom: false,
-    stockQuantity: 4,
     rentalPrice: 15
   },
 
-  // --- ACESSÓRIOS DE MESA REALISTAS (VISTA FRONTAL) ---
+  // --- ACESSÃ“RIOS DE MESA REALISTAS (VISTA FRONTAL) ---
   {
     id: 'preset-acessorio-neon-parabens',
-    name: 'Letreiro Neon LED "Parabéns"',
+    name: 'Letreiro Neon LED "ParabÃ©ns"',
     category: 'acessorios',
     type: 'generic',
     svgRole: 'photo',
@@ -492,12 +458,11 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 20,
     previewUrl: '/items/acessorio-neon-parabens.webp',
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 40
   },
   {
     id: 'preset-acessorio-neon-feliz-aniversario',
-    name: 'Letreiro Neon LED "Feliz Aniversário"',
+    name: 'Letreiro Neon LED "Feliz AniversÃ¡rio"',
     category: 'acessorios',
     type: 'generic',
     svgRole: 'photo',
@@ -505,7 +470,6 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 32,
     previewUrl: '/items/acessorio-neon-feliz-aniversario.webp',
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 45
   },
   {
@@ -518,12 +482,11 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 5,
     previewUrl: '/items/acessorio-bandeja-espelhada-retangular.webp',
     isCustom: false,
-    stockQuantity: 3,
     rentalPrice: 20
   },
   {
     id: 'preset-acessorio-vaso-grego-branco',
-    name: 'Vaso Grego / Ânfora Branca de Mesa',
+    name: 'Vaso Grego / Ã‚nfora Branca de Mesa',
     category: 'acessorios',
     type: 'generic',
     svgRole: 'photo',
@@ -531,24 +494,22 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 30,
     previewUrl: '/items/acessorio-vaso-grego-branco.webp',
     isCustom: false,
-    stockQuantity: 2,
     rentalPrice: 20
   },
   {
     id: 'preset-acessorio-vaso-cilindrico-vidro',
-    name: 'Vaso Cilíndrico de Vidro Transparente',
+    name: 'Vaso CilÃ­ndrico de Vidro Transparente',
     category: 'acessorios',
     type: 'generic',
     widthCm: 15,
     heightCm: 25,
     previewUrl: svgToDataUrl(SVG_VASO_CILINDRICO_VIDRO),
     isCustom: false,
-    stockQuantity: 2,
     rentalPrice: 15
   },
   {
     id: 'preset-acessorio-arranjo-floral-classico',
-    name: 'Arranjo Floral Clássico (Topo de Vaso)',
+    name: 'Arranjo Floral ClÃ¡ssico (Topo de Vaso)',
     category: 'acessorios',
     type: 'generic',
     svgRole: 'photo',
@@ -556,12 +517,11 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 30,
     previewUrl: '/items/acessorio-arranjo-floral-classico.webp',
     isCustom: false,
-    stockQuantity: 2,
     rentalPrice: 25
   },
   {
     id: 'preset-acessorio-boleira-ceramica-branca',
-    name: 'Boleira Cerâmica Branca Clássica com Pedestal',
+    name: 'Boleira CerÃ¢mica Branca ClÃ¡ssica com Pedestal',
     category: 'acessorios',
     type: 'generic',
     svgRole: 'photo',
@@ -569,7 +529,6 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 26,
     previewUrl: '/items/acessorio-boleira-ceramica-branca.webp',
     isCustom: false,
-    stockQuantity: 3,
     rentalPrice: 20
   },
   {
@@ -582,7 +541,6 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 22,
     previewUrl: '/items/acessorio-boleira-dourada-luxo.webp',
     isCustom: false,
-    stockQuantity: 2,
     rentalPrice: 25
   },
   {
@@ -595,12 +553,11 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 22,
     previewUrl: '/items/acessorio-boleira-dourada-canelada.webp',
     isCustom: false,
-    stockQuantity: 2,
     rentalPrice: 22
   },
   {
     id: 'preset-acessorio-taca-cristal-lapidado-pedestal',
-    name: 'Taça Doceira em Cristal Lapidado com Pedestal',
+    name: 'TaÃ§a Doceira em Cristal Lapidado com Pedestal',
     category: 'acessorios',
     type: 'generic',
     svgRole: 'photo',
@@ -608,7 +565,6 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 22,
     previewUrl: '/items/acessorio-taca-cristal-lapidado-pedestal.webp',
     isCustom: false,
-    stockQuantity: 4,
     rentalPrice: 18
   },
   {
@@ -621,12 +577,11 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 24,
     previewUrl: '/items/acessorio-potiche-bomboniere-porcelana.webp',
     isCustom: false,
-    stockQuantity: 2,
     rentalPrice: 25
   },
   {
     id: 'preset-acessorio-vaso-tropical-anturio',
-    name: 'Cachepô Tropical Grande - Folhagens e Flores',
+    name: 'CachepÃ´ Tropical Grande - Folhagens e Flores',
     category: 'acessorios',
     type: 'generic',
     svgRole: 'photo',
@@ -634,12 +589,11 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 65,
     previewUrl: '/items/acessorio-vaso-tropical-anturio.webp',
     isCustom: false,
-    stockQuantity: 2,
     rentalPrice: 35
   },
   {
     id: 'preset-acessorio-arranjo-costela-adao',
-    name: 'Vaso com Folhas de Costela de Adão',
+    name: 'Vaso com Folhas de Costela de AdÃ£o',
     category: 'acessorios',
     type: 'generic',
     svgRole: 'photo',
@@ -647,7 +601,6 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 40,
     previewUrl: '/items/acessorio-arranjo-costela-adao.webp',
     isCustom: false,
-    stockQuantity: 3,
     rentalPrice: 20
   },
   {
@@ -660,12 +613,11 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 52,
     previewUrl: '/items/acessorio-capim-pampas-vaso.webp',
     isCustom: false,
-    stockQuantity: 2,
     rentalPrice: 28
   },
   {
     id: 'preset-acessorio-pelucia-girafa',
-    name: 'Pelúcia Safari Baby - Girafinha Sentada',
+    name: 'PelÃºcia Safari Baby - Girafinha Sentada',
     category: 'acessorios',
     type: 'generic',
     svgRole: 'photo',
@@ -673,12 +625,11 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 35,
     previewUrl: '/items/acessorio-pelucia-girafa-safari.webp',
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 25
   },
   {
     id: 'preset-acessorio-pelucia-elefante',
-    name: 'Pelúcia Safari Baby - Elefantinho Sentado',
+    name: 'PelÃºcia Safari Baby - Elefantinho Sentado',
     category: 'acessorios',
     type: 'generic',
     svgRole: 'photo',
@@ -686,14 +637,13 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 35,
     previewUrl: '/items/acessorio-pelucia-elefante-safari.webp',
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 25
   },
 
-  // --- ACESSÓRIOS POOL PARTY ---
+  // --- ACESSÃ“RIOS POOL PARTY ---
   {
     id: 'preset-acessorio-boia-flamingo-rosa',
-    name: 'Boia Inflável Flamingo Rosa para Chão',
+    name: 'Boia InflÃ¡vel Flamingo Rosa para ChÃ£o',
     category: 'acessorios',
     type: 'generic',
     svgRole: 'photo',
@@ -701,13 +651,12 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 60,
     previewUrl: '/items/acessorio-boia-flamingo-rosa.webp',
     isCustom: false,
-    stockQuantity: 2,
     rentalPrice: 20
   },
-  // --- ACESSÓRIOS 1 ANO ---
+  // --- ACESSÃ“RIOS 1 ANO ---
   {
     id: 'preset-acessorio-bolo-fake-1ano',
-    name: 'Bolo Fake Cenográfico Meu 1º Aninho',
+    name: 'Bolo Fake CenogrÃ¡fico Meu 1Âº Aninho',
     category: 'acessorios',
     type: 'generic',
     svgRole: 'photo',
@@ -715,13 +664,12 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 48,
     previewUrl: '/items/acessorio-bolo-fake-1ano.webp',
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 45
   },
-  // --- ACESSÓRIOS CHÁ REVELAÇÃO ---
+  // --- ACESSÃ“RIOS CHÃ REVELAÃ‡ÃƒO ---
   {
     id: 'preset-acessorio-bolo-fake-cha-revelacao',
-    name: 'Bolo Fake Cenográfico Chá Revelação',
+    name: 'Bolo Fake CenogrÃ¡fico ChÃ¡ RevelaÃ§Ã£o',
     category: 'acessorios',
     type: 'generic',
     svgRole: 'photo',
@@ -729,12 +677,11 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 48,
     previewUrl: '/items/acessorio-bolo-fake-cha-revelacao.webp',
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 45
   },
   {
     id: 'preset-acessorio-pelucia-ursinho-revelacao',
-    name: 'Pelúcia Ursinho Chá Revelação com Laço',
+    name: 'PelÃºcia Ursinho ChÃ¡ RevelaÃ§Ã£o com LaÃ§o',
     category: 'acessorios',
     type: 'generic',
     svgRole: 'photo',
@@ -742,32 +689,29 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 35,
     previewUrl: '/items/acessorio-pelucia-ursinho-revelacao.webp',
     isCustom: false,
-    stockQuantity: 2,
     rentalPrice: 25
   },
 
   {
     id: 'preset-display-chao',
-    name: 'Display MDF Ursinho Teddy com Balão',
+    name: 'Display MDF Ursinho Teddy com BalÃ£o',
     category: 'displays',
     type: 'display',
     widthCm: 50,
     heightCm: 75,
     previewUrl: svgToDataUrl(SVG_DISPLAY_TEDDY_BALLOON),
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 25
   },
   {
     id: 'preset-display-leao-safari',
-    name: 'Display MDF Leãozinho Safari Baby',
+    name: 'Display MDF LeÃ£ozinho Safari Baby',
     category: 'displays',
     type: 'display',
     widthCm: 55,
     heightCm: 65,
     previewUrl: svgToDataUrl(SVG_DISPLAY_SAFARI_LION),
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 25
   },
   {
@@ -779,14 +723,13 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 75,
     previewUrl: svgToDataUrl(SVG_DISPLAY_BUTTERFLY_3D),
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 35
   },
-  // --- DISPLAYS SAFARI BABY REAIS DE MERCADO (MODELO CLÁSSICO DECORADORAS) ---
-  // Displays de Chão Safari Baby (Totens de MDF 6mm em Estilo Aquarela Frontal)
+  // --- DISPLAYS SAFARI BABY REAIS DE MERCADO (MODELO CLÃSSICO DECORADORAS) ---
+  // Displays de ChÃ£o Safari Baby (Totens de MDF 6mm em Estilo Aquarela Frontal)
   {
     id: 'preset-display-chao-safari-girafa',
-    name: 'Display de Chão Safari Baby - Girafinha',
+    name: 'Display de ChÃ£o Safari Baby - Girafinha',
     category: 'displays',
     type: 'display',
     svgRole: 'photo',
@@ -794,12 +737,11 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 80,
     previewUrl: '/items/display-safari-girafa.webp',
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 30
   },
   {
     id: 'preset-display-chao-safari-leao',
-    name: 'Display de Chão Safari Baby - Leãozinho',
+    name: 'Display de ChÃ£o Safari Baby - LeÃ£ozinho',
     category: 'displays',
     type: 'display',
     svgRole: 'photo',
@@ -807,12 +749,11 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 70,
     previewUrl: '/items/display-safari-leao.webp',
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 28
   },
   {
     id: 'preset-display-chao-safari-elefante',
-    name: 'Display de Chão Safari Baby - Elefantinho',
+    name: 'Display de ChÃ£o Safari Baby - Elefantinho',
     category: 'displays',
     type: 'display',
     svgRole: 'photo',
@@ -820,12 +761,11 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 70,
     previewUrl: '/items/display-safari-elefante.webp',
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 28
   },
   {
     id: 'preset-display-chao-safari-zebra',
-    name: 'Display de Chão Safari Baby - Zebrinha',
+    name: 'Display de ChÃ£o Safari Baby - Zebrinha',
     category: 'displays',
     type: 'display',
     svgRole: 'photo',
@@ -833,12 +773,11 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 70,
     previewUrl: '/items/display-safari-zebra.webp',
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 28
   },
   {
     id: 'preset-display-chao-safari-macaco',
-    name: 'Display de Chão Safari Baby - Macaquinho',
+    name: 'Display de ChÃ£o Safari Baby - Macaquinho',
     category: 'displays',
     type: 'display',
     svgRole: 'photo',
@@ -846,12 +785,11 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 70,
     previewUrl: '/items/display-safari-macaco.webp',
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 28
   },
   {
     id: 'preset-display-chao-safari-tigre',
-    name: 'Display de Chão Safari Baby - Tigrezinho',
+    name: 'Display de ChÃ£o Safari Baby - Tigrezinho',
     category: 'displays',
     type: 'display',
     svgRole: 'photo',
@@ -859,12 +797,11 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 70,
     previewUrl: '/items/display-safari-tigre.webp',
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 28
   },
   {
     id: 'preset-display-chao-safari-jipe',
-    name: 'Display de Chão Safari Baby - Jipe com Turminha',
+    name: 'Display de ChÃ£o Safari Baby - Jipe com Turminha',
     category: 'displays',
     type: 'display',
     svgRole: 'photo',
@@ -872,14 +809,13 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 75,
     previewUrl: '/items/display-safari-jipe.webp',
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 32
   },
 
   // --- DISPLAYS CEREJINHA ---
   {
     id: 'preset-display-chao-cerejinha-par',
-    name: 'Display de Chão Cerejinha Doce',
+    name: 'Display de ChÃ£o Cerejinha Doce',
     category: 'displays',
     type: 'display',
     svgRole: 'photo',
@@ -887,12 +823,11 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 70,
     previewUrl: '/items/display-cerejinha-par.webp',
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 28
   },
   {
     id: 'preset-display-cerejinha-laco',
-    name: 'Display Cereja Vermelha com Laço',
+    name: 'Display Cereja Vermelha com LaÃ§o',
     category: 'displays',
     type: 'display',
     svgRole: 'photo',
@@ -900,7 +835,6 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 45,
     previewUrl: '/items/display-cerejinha-laco.webp',
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 22
   },
   {
@@ -913,11 +847,10 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 46,
     previewUrl: '/items/display-cerejinha-trio.webp',
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 25
   },
 
-  // --- DISPLAYS TEMÁTICOS CURADOS (JARDIM, FAZENDINHA, 15 ANOS, REVELAÇÃO, FUTEBOL) ---
+  // --- DISPLAYS TEMÃTICOS CURADOS (JARDIM, FAZENDINHA, 15 ANOS, REVELAÃ‡ÃƒO, FUTEBOL) ---
   {
     id: 'preset-display-jardim-cogumelo',
     name: 'Display Cogumelo Encantado Vermelho',
@@ -928,7 +861,6 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 46,
     previewUrl: '/items/display-jardim-cogumelo.webp',
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 25
   },
   {
@@ -941,7 +873,6 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 22,
     previewUrl: '/items/display-jardim-regador-flores.webp',
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 20
   },
   {
@@ -954,7 +885,6 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 64,
     previewUrl: '/items/display-fazendinha-celeiro.webp',
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 35
   },
   {
@@ -967,7 +897,6 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 26,
     previewUrl: '/items/display-15anos-letreiro.webp',
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 25
   },
   {
@@ -980,7 +909,6 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 22,
     previewUrl: '/items/display-revelacao-nuvem.webp',
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 20
   },
   {
@@ -993,7 +921,6 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     heightCm: 26,
     previewUrl: '/items/display-futebol-bola.webp',
     isCustom: false,
-    stockQuantity: 1,
     rentalPrice: 20
   }
 ];

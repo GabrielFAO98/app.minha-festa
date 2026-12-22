@@ -1,12 +1,12 @@
 /**
- * Pipeline Inteligente de Pesquisa, Curadoria e Aquisição de Elementos Reais
+ * Pipeline Inteligente de Pesquisa, Curadoria e AquisiÃ§Ã£o de Elementos Reais
  *
  * Modos de uso:
- * 1) Listar temas e tendências planejadas:
+ * 1) Listar temas e tendÃªncias planejadas:
  *    node scripts/fetch-theme-items.mjs --list-themes
  *    node scripts/fetch-theme-items.mjs --plan jardim-encantado
  *
- * 2) Pesquisar e curar Top-3 candidatos por peça (NÃO grava em public/items até aprovação visual):
+ * 2) Pesquisar e curar Top-3 candidatos por peÃ§a (NÃƒO grava em public/items atÃ© aprovaÃ§Ã£o visual):
  *    node scripts/fetch-theme-items.mjs --theme=jardim-encantado
  *    node scripts/fetch-theme-items.mjs --theme="pascoa" --items="coelhinho pelucia,cesta ovos"
  *
@@ -116,7 +116,7 @@ async function downloadBuffer(url, destPath, referer = '') {
     }
     const contentType = (res.headers.get('content-type') || '').toLowerCase();
     if (contentType && !contentType.startsWith('image/') && !contentType.includes('octet-stream')) {
-      throw new Error(`Tipo não-imagem (${contentType.split(';')[0]})`);
+      throw new Error(`Tipo nÃ£o-imagem (${contentType.split(';')[0]})`);
     }
     if (contentType.includes('svg') || contentType.includes('gif')) {
       throw new Error(`Formato ignorado (${contentType.split(';')[0]})`);
@@ -144,14 +144,14 @@ async function removeBgViaBuffer(rawBuffer, tempPath) {
 }
 
 /**
- * Pesquisa multi-tier, filtra semanticamente e ranqueia até Top-N candidatos limpos por elemento.
+ * Pesquisa multi-tier, filtra semanticamente e ranqueia atÃ© Top-N candidatos limpos por elemento.
  */
 export async function curateCandidatesForSpec(spec, options = {}) {
   const topN = options.topN || 3;
   const maxDownloads = options.maxDownloads || 14;
   const queries = buildSmartQueries(spec);
 
-  console.log(`\n🔍 Curando "${spec.name}" (${spec.slug})...`);
+  console.log(`\nðŸ” Curando "${spec.name}" (${spec.slug})...`);
   const allCandidates = [];
   const seenUrls = new Set();
 
@@ -169,11 +169,11 @@ export async function curateCandidatesForSpec(spec, options = {}) {
         }
       }
     } catch (err) {
-      console.log(`   ⚠️ Falha na busca [${q.tier}]: ${err.message}`);
+      console.log(`   âš ï¸ Falha na busca [${q.tier}]: ${err.message}`);
     }
   }
 
-  // Pré-seleção e ranqueamento semântico ANTES de baixar imagens
+  // PrÃ©-seleÃ§Ã£o e ranqueamento semÃ¢ntico ANTES de baixar imagens
   const preFiltered = [];
   let rejectedMetaCount = 0;
 
@@ -186,8 +186,8 @@ export async function curateCandidatesForSpec(spec, options = {}) {
     }
   }
 
-  // Intercala os melhores candidatos de cada tier (PNG nativo, estúdio isolado, mercado real)
-  // para evitar que miniaturas 360x360 de um único tier consumam todo o orçamento de downloads.
+  // Intercala os melhores candidatos de cada tier (PNG nativo, estÃºdio isolado, mercado real)
+  // para evitar que miniaturas 360x360 de um Ãºnico tier consumam todo o orÃ§amento de downloads.
   const byTier = new Map();
   for (const item of preFiltered) {
     const t = item.cand.tier || 'other';
@@ -208,7 +208,7 @@ export async function curateCandidatesForSpec(spec, options = {}) {
   }
 
   console.log(
-    `   📊 ${allCandidates.length} URLs encontradas -> ${orderedQueue.length} passaram no filtro semântico (${rejectedMetaCount} kits/marcas/ruído descartados).`
+    `   ðŸ“Š ${allCandidates.length} URLs encontradas -> ${orderedQueue.length} passaram no filtro semÃ¢ntico (${rejectedMetaCount} kits/marcas/ruÃ­do descartados).`
   );
 
   if (!fs.existsSync(DOWNLOAD_TMP_ROOT)) fs.mkdirSync(DOWNLOAD_TMP_ROOT, { recursive: true });
@@ -224,11 +224,11 @@ export async function curateCandidatesForSpec(spec, options = {}) {
     try {
       const rawBuf = await downloadBuffer(cand.url, tmpRawPath, cand.pageUrl);
       if (rawBuf.length < 15000) {
-        console.log(`   [${i + 1}] ❌ Arquivo pequeno (${rawBuf.length} B)`);
+        console.log(`   [${i + 1}] âŒ Arquivo pequeno (${rawBuf.length} B)`);
         continue;
       }
 
-      // Garante que o buffer é uma imagem real decodificável antes de contabilizar no orçamento
+      // Garante que o buffer Ã© uma imagem real decodificÃ¡vel antes de contabilizar no orÃ§amento
       await sharp(rawBuf).metadata();
       processedImages++;
 
@@ -241,16 +241,16 @@ export async function curateCandidatesForSpec(spec, options = {}) {
       );
 
       if (!result.accepted) {
-        console.log(`   [${i + 1}] ❌ Rejeitado: ${result.reason}`);
+        console.log(`   [${i + 1}] âŒ Rejeitado: ${result.reason}`);
         continue;
       }
 
       console.log(
-        `   [${i + 1}] ✅ Nota ${result.score}/100 | ${result.alphaSource} | ${result.widthPx}x${result.heightPx}px (${result.sizeKb} KB) | ilhas: ${result.components}`
+        `   [${i + 1}] âœ… Nota ${result.score}/100 | ${result.alphaSource} | ${result.widthPx}x${result.heightPx}px (${result.sizeKb} KB) | ilhas: ${result.components}`
       );
       approved.push(result);
     } catch (err) {
-      console.log(`   [${i + 1}] ⚠️ Pulado (${err.message})`);
+      console.log(`   [${i + 1}] âš ï¸ Pulado (${err.message})`);
     } finally {
       try {
         if (fs.existsSync(tmpRawPath)) fs.unlinkSync(tmpRawPath);
@@ -275,7 +275,7 @@ export async function processItem(searchQuery, itemSlug) {
   if (!fs.existsSync(PUBLIC_ITEMS_DIR)) fs.mkdirSync(PUBLIC_ITEMS_DIR, { recursive: true });
   const finalWebpPath = path.join(PUBLIC_ITEMS_DIR, `${itemSlug}.webp`);
   fs.writeFileSync(finalWebpPath, best.webpBuffer);
-  console.log(`   🎯 Promovido vencedor (nota ${best.score}/100, ${best.alphaSource}) -> public/items/${itemSlug}.webp`);
+  console.log(`   ðŸŽ¯ Promovido vencedor (nota ${best.score}/100, ${best.alphaSource}) -> public/items/${itemSlug}.webp`);
 
   return {
     slug: itemSlug,
@@ -330,15 +330,15 @@ function printThemePlan(themeSlug) {
   const key = slugify(themeSlug);
   const plan = THEME_CATALOG_PLANS[key];
   if (!plan) {
-    console.log(`\nTema "${themeSlug}" ainda não possui blueprint pré-cadastrado.`);
-    console.log(`Temas disponíveis: ${Object.keys(THEME_CATALOG_PLANS).join(', ')}\n`);
+    console.log(`\nTema "${themeSlug}" ainda nÃ£o possui blueprint prÃ©-cadastrado.`);
+    console.log(`Temas disponÃ­veis: ${Object.keys(THEME_CATALOG_PLANS).join(', ')}\n`);
     return;
   }
-  console.log(`\n=== Plano Curado de Tendências: ${plan.title} ===`);
-  console.log(`Tendência: ${plan.trendNotes}\n`);
+  console.log(`\n=== Plano Curado de TendÃªncias: ${plan.title} ===`);
+  console.log(`TendÃªncia: ${plan.trendNotes}\n`);
   for (const it of plan.items) {
     console.log(
-      `- [${it.slug}] ${it.name} | Cat: ${it.category} | Pos: ${it.placement} | ${it.widthCm}×${it.heightCm} cm`
+      `- [${it.slug}] ${it.name} | Cat: ${it.category} | Pos: ${it.placement} | ${it.widthCm}Ã—${it.heightCm} cm`
     );
   }
   console.log('');
@@ -349,13 +349,13 @@ async function promoteCuratedItems(themeSlug, pickMap) {
   const themeDir = path.join(CURATED_ROOT, normTheme);
   const reportPath = path.join(themeDir, 'curation-report.json');
   if (!fs.existsSync(reportPath)) {
-    throw new Error(`Relatório de curadoria não encontrado em ${reportPath}`);
+    throw new Error(`RelatÃ³rio de curadoria nÃ£o encontrado em ${reportPath}`);
   }
 
   const report = JSON.parse(fs.readFileSync(reportPath, 'utf-8'));
   if (!fs.existsSync(PUBLIC_ITEMS_DIR)) fs.mkdirSync(PUBLIC_ITEMS_DIR, { recursive: true });
 
-  console.log(`\n📦 Promovendo itens aprovados de "${report.themeTitle}" para public/items/...\n`);
+  console.log(`\nðŸ“¦ Promovendo itens aprovados de "${report.themeTitle}" para public/items/...\n`);
   const presetSnippets = [];
 
   for (const item of report.items) {
@@ -365,14 +365,14 @@ async function promoteCuratedItems(themeSlug, pickMap) {
 
     const candidate = item.candidates[chosenRank - 1];
     if (!candidate) {
-      console.log(`⚠️ Candidato #${chosenRank} inexistente para ${item.slug}`);
+      console.log(`âš ï¸ Candidato #${chosenRank} inexistente para ${item.slug}`);
       continue;
     }
 
     const srcFile = path.join(themeDir, item.slug, candidate.fileName);
     const destFile = path.join(PUBLIC_ITEMS_DIR, `${item.slug}.webp`);
 
-    // Garante otimização final (< 120 KB quando possível mantendo qualidade)
+    // Garante otimizaÃ§Ã£o final (< 120 KB quando possÃ­vel mantendo qualidade)
     let buf = fs.readFileSync(srcFile);
     if (buf.length > 120 * 1024) {
       buf = await sharp(buf).resize(900, 900, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 84 }).toBuffer();
@@ -390,14 +390,13 @@ async function promoteCuratedItems(themeSlug, pickMap) {
       heightCm: item.heightCm,
       previewUrl: `/items/${item.slug}.webp`,
       isCustom: false,
-      stockQuantity: 1,
       rentalPrice: item.category === 'acessorios' ? 20 : item.placement === 'chao' ? 35 : 22
     };
     presetSnippets.push(entry);
-    console.log(`✅ public/items/${item.slug}.webp (${(buf.length / 1024).toFixed(1)} KB, ${calcWidth}×${item.heightCm} cm)`);
+    console.log(`âœ… public/items/${item.slug}.webp (${(buf.length / 1024).toFixed(1)} KB, ${calcWidth}Ã—${item.heightCm} cm)`);
   }
 
-  console.log('\n📋 Snippets prontos para src/core/presets-data.ts:\n');
+  console.log('\nðŸ“‹ Snippets prontos para src/core/presets-data.ts:\n');
   console.log(JSON.stringify(presetSnippets, null, 2));
 }
 
@@ -405,9 +404,9 @@ async function runCli() {
   const opts = parseCliArgs(process.argv.slice(2));
 
   if (opts.listThemes) {
-    console.log('\nTemas curados disponíveis:\n');
+    console.log('\nTemas curados disponÃ­veis:\n');
     for (const [k, v] of Object.entries(THEME_CATALOG_PLANS)) {
-      console.log(`- ${k}: ${v.title} (${v.items.length} peças) — ${v.trendNotes}`);
+      console.log(`- ${k}: ${v.title} (${v.items.length} peÃ§as) â€” ${v.trendNotes}`);
     }
     console.log('');
     return;
@@ -500,14 +499,14 @@ async function runCli() {
   fs.writeFileSync(path.join(themeDir, 'curation-report.json'), JSON.stringify(reportPayload, null, 2));
   fs.writeFileSync(path.join(themeDir, 'preview.html'), buildCurationHtml(reportPayload.themeTitle, itemReports));
 
-  console.log(`\n✨ Curadoria salva em ${themeDir}`);
-  console.log(`   Abra os .webp candidatos ou preview.html para inspeção visual antes de promover:`);
+  console.log(`\nâœ¨ Curadoria salva em ${themeDir}`);
+  console.log(`   Abra os .webp candidatos ou preview.html para inspeÃ§Ã£o visual antes de promover:`);
   console.log(`   node scripts/fetch-theme-items.mjs --promote=${normTheme} --pick=slug:1,...\n`);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'))) {
   runCli().catch((err) => {
-    console.error('❌ Erro no pipeline de curadoria:', err);
+    console.error('âŒ Erro no pipeline de curadoria:', err);
     process.exit(1);
   });
 }

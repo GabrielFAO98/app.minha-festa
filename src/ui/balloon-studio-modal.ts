@@ -3386,7 +3386,6 @@ export class BalloonStudioModal {
         heightCm,
         previewUrl: imgDataUrl,
         isCustom: true,
-        stockQuantity: 1,
         rentalPrice: 0
       });
     } catch (err) {
@@ -3400,7 +3399,6 @@ export class BalloonStudioModal {
         heightCm,
         previewUrl: imgDataUrl,
         isCustom: true,
-        stockQuantity: 1,
         rentalPrice: 0,
         createdAt: Date.now()
       };

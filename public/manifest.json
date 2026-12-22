@@ -1,11 +1,14 @@
 {
+  "id": "/",
   "name": "Decoraly",
   "short_name": "Decoraly",
   "description": "Monte decorações com cilindros, mesas e painéis em escala real no celular.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#111317",
-  "theme_color": "#B58938",
+  "display_override": ["standalone", "minimal-ui"],
+  "background_color": "#FAF8F5",
+  "theme_color": "#FAF8F5",
   "orientation": "portrait",
   "icons": [
     {

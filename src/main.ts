@@ -18,6 +18,7 @@ import { HomeScreen } from './ui/home-screen';
 import { MyInventoryScreen } from './ui/my-inventory-screen';
 import { TemplatesScreen } from './ui/templates-screen';
 import { AccountModal } from './ui/account-modal';
+import { AuthScreen } from './ui/auth-screen';
 import type { BalloonStudioModal } from './ui/balloon-studio-modal';
 
 async function bootstrap() {
@@ -47,6 +48,7 @@ async function bootstrap() {
   let myInventoryScreen: MyInventoryScreen | null = null;
   let templatesScreen: TemplatesScreen | null = null;
   let accountModal: AccountModal | null = null;
+  let authScreen: AuthScreen | null = null;
   let homeScreen: HomeScreen | null = null;
 
   const refreshInventoryViews = async () => {
@@ -375,7 +377,24 @@ async function bootstrap() {
     }
   });
 
-  accountModal = new AccountModal();
+  accountModal = new AccountModal({
+    onSignOut: () => {
+      authScreen?.signOut();
+    }
+  });
+
+  authScreen = new AuthScreen({
+    onAuthenticated: () => {
+      accountModal?.syncUi();
+      screenManager.forceNavigateTo('home');
+    },
+    onOpenTerms: () => {
+      accountModal?.open('terms');
+    },
+    onOpenPrivacy: () => {
+      accountModal?.open('privacy');
+    }
+  });
 
   templatesScreen = new TemplatesScreen({
     onBack: () => {
@@ -553,9 +572,12 @@ async function bootstrap() {
   }
 
   if (!restoredScenarioFromBackground) {
-    // Inicia rigorosamente na Home
+    // Inicia na Home (e exibe a tela placeholder de Login caso o usuário ainda não tenha entrado)
     screenManager.forceNavigateTo('home');
     history.replaceState({ screen: 'home' }, '');
+    if (!authScreen.isAuthenticated()) {
+      authScreen.show();
+    }
   } else {
     history.replaceState({ screen: 'scenario' }, '');
   }

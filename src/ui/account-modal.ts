@@ -11,6 +11,7 @@ export interface AccountProfile {
 export interface AccountModalCallbacks {
   onOpenProjects?: () => void;
   onOpenMyInventory?: () => void;
+  onSignOut?: () => void;
 }
 
 const USER_SILHOUETTE_SVG = `
@@ -92,6 +93,7 @@ const ACCOUNT_VIEW_TITLES: Record<AccountModalView, string> = {
 };
 
 export class AccountModal {
+  private callbacks: AccountModalCallbacks;
   private profile: AccountProfile;
 
   modalEl: HTMLElement | null;
@@ -114,6 +116,7 @@ export class AccountModal {
   btnOpenLanguage: HTMLElement | null;
   btnOpenTerms: HTMLElement | null;
   btnOpenPrivacy: HTMLElement | null;
+  btnSignOut: HTMLElement | null;
   formEl: HTMLFormElement | null;
   nameInputEl: HTMLInputElement | null;
   photoInputEl: HTMLInputElement | null;
@@ -121,7 +124,8 @@ export class AccountModal {
   btnRemovePhoto: HTMLElement | null;
   feedbackEl: HTMLElement | null;
 
-  constructor(_callbacks: AccountModalCallbacks = {}) {
+  constructor(callbacks: AccountModalCallbacks = {}) {
+    this.callbacks = callbacks;
     this.profile = loadStoredProfile();
 
     this.modalEl = document.getElementById('account-modal');
@@ -144,6 +148,7 @@ export class AccountModal {
     this.btnOpenLanguage = document.getElementById('btn-account-open-language');
     this.btnOpenTerms = document.getElementById('btn-account-open-terms');
     this.btnOpenPrivacy = document.getElementById('btn-account-open-privacy');
+    this.btnSignOut = document.getElementById('btn-account-sign-out');
     this.formEl = document.getElementById('account-profile-form') as HTMLFormElement | null;
     this.nameInputEl = document.getElementById('account-display-name') as HTMLInputElement | null;
     this.photoInputEl = document.getElementById('account-photo-input') as HTMLInputElement | null;
@@ -187,6 +192,10 @@ export class AccountModal {
     this.btnOpenLanguage?.addEventListener('click', () => this.setMode('language'));
     this.btnOpenTerms?.addEventListener('click', () => this.setMode('terms'));
     this.btnOpenPrivacy?.addEventListener('click', () => this.setMode('privacy'));
+    this.btnSignOut?.addEventListener('click', () => {
+      this.close();
+      this.callbacks.onSignOut?.();
+    });
 
     this.btnChangePhoto?.addEventListener('click', () => {
       this.photoInputEl?.click();

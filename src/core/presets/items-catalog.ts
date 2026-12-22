@@ -599,32 +599,6 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     rentalPrice: 22
   },
   {
-    id: 'preset-acessorio-bandeja-dourada-pes',
-    name: 'Bandeja Retangular Dourada com Pés Rococó',
-    category: 'acessorios',
-    type: 'generic',
-    svgRole: 'photo',
-    widthCm: 32,
-    heightCm: 10,
-    previewUrl: '/items/acessorio-bandeja-dourada-pes.webp',
-    isCustom: false,
-    stockQuantity: 4,
-    rentalPrice: 22
-  },
-  {
-    id: 'preset-acessorio-bandeja-redonda-laqueada-pes',
-    name: 'Bandeja Redonda Laqueada com Pés Torneados',
-    category: 'acessorios',
-    type: 'generic',
-    svgRole: 'photo',
-    widthCm: 28,
-    heightCm: 12,
-    previewUrl: '/items/acessorio-bandeja-redonda-laqueada-pes.webp',
-    isCustom: false,
-    stockQuantity: 4,
-    rentalPrice: 18
-  },
-  {
     id: 'preset-acessorio-taca-cristal-lapidado-pedestal',
     name: 'Taça Doceira em Cristal Lapidado com Pedestal',
     category: 'acessorios',
@@ -636,19 +610,6 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     isCustom: false,
     stockQuantity: 4,
     rentalPrice: 18
-  },
-  {
-    id: 'preset-acessorio-taca-cristal-rubi-pedestal',
-    name: 'Taça Doceira Rubi em Cristal com Pedestal Dourado',
-    category: 'acessorios',
-    type: 'generic',
-    svgRole: 'photo',
-    widthCm: 22,
-    heightCm: 23,
-    previewUrl: '/items/acessorio-taca-cristal-rubi-pedestal.webp',
-    isCustom: false,
-    stockQuantity: 2,
-    rentalPrice: 20
   },
   {
     id: 'preset-acessorio-potiche-bomboniere-porcelana',
@@ -664,45 +625,6 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     rentalPrice: 25
   },
   {
-    id: 'preset-acessorio-vaso-vidro-margaridas',
-    name: 'Vaso Garrafa de Vidro com Flores Silvestres',
-    category: 'acessorios',
-    type: 'generic',
-    svgRole: 'photo',
-    widthCm: 18,
-    heightCm: 25,
-    previewUrl: '/items/acessorio-vaso-vidro-margaridas.webp',
-    isCustom: false,
-    stockQuantity: 4,
-    rentalPrice: 15
-  },
-  {
-    id: 'preset-acessorio-vaso-porcelana-francesa',
-    name: 'Vaso de Mesa Porcelana Floral e Ouro',
-    category: 'acessorios',
-    type: 'generic',
-    svgRole: 'photo',
-    widthCm: 22,
-    heightCm: 30,
-    previewUrl: '/items/acessorio-vaso-porcelana-francesa.webp',
-    isCustom: false,
-    stockQuantity: 2,
-    rentalPrice: 25
-  },
-  {
-    id: 'preset-acessorio-arranjo-floral-orquideas-luxo',
-    name: 'Arranjo Floral de Mesa com Orquídeas e Folhagens',
-    category: 'acessorios',
-    type: 'generic',
-    svgRole: 'photo',
-    widthCm: 45,
-    heightCm: 38,
-    previewUrl: '/items/acessorio-arranjo-floral-orquideas-luxo.webp',
-    isCustom: false,
-    stockQuantity: 2,
-    rentalPrice: 35
-  },
-  {
     id: 'preset-acessorio-vaso-tropical-anturio',
     name: 'Cachepô Tropical Grande - Folhagens e Flores',
     category: 'acessorios',
@@ -714,19 +636,6 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     isCustom: false,
     stockQuantity: 2,
     rentalPrice: 35
-  },
-  {
-    id: 'preset-acessorio-vaso-palmeira-leque',
-    name: 'Vaso com Folhagem de Palmeira Leque',
-    category: 'acessorios',
-    type: 'generic',
-    svgRole: 'photo',
-    widthCm: 33,
-    heightCm: 50,
-    previewUrl: '/items/acessorio-vaso-palmeira-leque.webp',
-    isCustom: false,
-    stockQuantity: 2,
-    rentalPrice: 25
   },
   {
     id: 'preset-acessorio-arranjo-costela-adao',
@@ -768,19 +677,6 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     rentalPrice: 25
   },
   {
-    id: 'preset-acessorio-pelucia-leao',
-    name: 'Pelúcia Safari Baby - Leãozinho com Juba',
-    category: 'acessorios',
-    type: 'generic',
-    svgRole: 'photo',
-    widthCm: 22,
-    heightCm: 40,
-    previewUrl: '/items/acessorio-pelucia-leao-safari.webp',
-    isCustom: false,
-    stockQuantity: 1,
-    rentalPrice: 25
-  },
-  {
     id: 'preset-acessorio-pelucia-elefante',
     name: 'Pelúcia Safari Baby - Elefantinho Sentado',
     category: 'acessorios',
@@ -804,19 +700,6 @@ export const DEFAULT_PRESET_ITEMS: PresetItem[] = [
     widthCm: 60,
     heightCm: 60,
     previewUrl: '/items/acessorio-boia-flamingo-rosa.webp',
-    isCustom: false,
-    stockQuantity: 2,
-    rentalPrice: 20
-  },
-  {
-    id: 'preset-acessorio-boia-donut',
-    name: 'Boia Inflável Donut Confeitado para Chão',
-    category: 'acessorios',
-    type: 'generic',
-    svgRole: 'photo',
-    widthCm: 60,
-    heightCm: 50,
-    previewUrl: '/items/acessorio-boia-donut.webp',
     isCustom: false,
     stockQuantity: 2,
     rentalPrice: 20

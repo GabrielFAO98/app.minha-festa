@@ -6,7 +6,7 @@ export interface MyInventoryScreenCallbacks {
   onBack: () => void;
   onAddItem: () => void;
   onEditItem: (item: PresetItem) => void;
-  onUseItemInNewScene: (item: PresetItem) => Promise<void> | void;
+  onUseItemInNewScene?: (item: PresetItem) => Promise<void> | void;
   onInventoryChanged?: () => void;
 }
 
@@ -249,31 +249,16 @@ export class MyInventoryScreen {
       const actions = document.createElement('div');
       actions.className = 'inventory-item-actions';
 
-      const btnUse = document.createElement('button');
-      btnUse.type = 'button';
-      btnUse.className = 'btn-primary inventory-btn-use';
-      btnUse.title = 'Abrir novo cenário já com esta peça';
-      btnUse.innerHTML = `
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round">
-          <line x1="12" y1="5" x2="12" y2="19"></line>
-          <line x1="5" y1="12" x2="19" y2="12"></line>
-        </svg>
-        <span>Usar</span>
-      `;
-      btnUse.addEventListener('click', (e) => {
-        e.stopPropagation();
-        void this.callbacks.onUseItemInNewScene(item);
-      });
-
       const btnEdit = document.createElement('button');
       btnEdit.type = 'button';
-      btnEdit.className = 'inventory-btn-icon';
+      btnEdit.className = 'inventory-btn-edit';
       btnEdit.title = 'Editar peça';
       btnEdit.setAttribute('aria-label', `Editar ${item.name}`);
       btnEdit.innerHTML = `
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path>
         </svg>
+        <span>Editar</span>
       `;
       btnEdit.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -283,10 +268,10 @@ export class MyInventoryScreen {
       const btnDelete = document.createElement('button');
       btnDelete.type = 'button';
       btnDelete.className = 'inventory-btn-icon inventory-btn-delete';
-      btnDelete.title = 'Excluir peça';
-      btnDelete.setAttribute('aria-label', `Excluir ${item.name}`);
+      btnDelete.title = 'Apagar peça';
+      btnDelete.setAttribute('aria-label', `Apagar ${item.name}`);
       btnDelete.innerHTML = `
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <polyline points="3 6 5 6 21 6"></polyline>
           <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
         </svg>
@@ -307,7 +292,7 @@ export class MyInventoryScreen {
         this.callbacks.onInventoryChanged?.();
       });
 
-      actions.append(btnUse, btnEdit, btnDelete);
+      actions.append(btnEdit, btnDelete);
       info.append(title, meta, actions);
       card.append(thumbWrap, info);
 

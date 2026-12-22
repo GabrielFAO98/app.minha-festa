@@ -15,6 +15,9 @@ import { cutoutEditorModal } from './ui/cutout-editor-modal';
 import { ProjectsModal } from './ui/projects-modal';
 import { DesktopStudio } from './ui/desktop-studio';
 import { HomeScreen } from './ui/home-screen';
+import { MyInventoryScreen } from './ui/my-inventory-screen';
+import { TemplatesScreen } from './ui/templates-screen';
+import { AccountModal } from './ui/account-modal';
 import type { BalloonStudioModal } from './ui/balloon-studio-modal';
 
 async function bootstrap() {
@@ -41,6 +44,28 @@ async function bootstrap() {
 
   let bottomDock: BottomDock | null = null;
   let desktopStudio: DesktopStudio | null = null;
+  let myInventoryScreen: MyInventoryScreen | null = null;
+  let templatesScreen: TemplatesScreen | null = null;
+  let accountModal: AccountModal | null = null;
+  let homeScreen: HomeScreen | null = null;
+
+  const refreshInventoryViews = async () => {
+    if (bottomDock) {
+      bottomDock.invalidateCustomItemsCache();
+      if (bottomDock.activeTab === 'my-items') {
+        await bottomDock.renderMyItemsTab(true);
+      }
+    }
+    if (desktopStudio) {
+      desktopStudio.renderCatalogContent();
+    }
+    if (myInventoryScreen) {
+      await myInventoryScreen.refresh();
+    }
+    if (homeScreen) {
+      await homeScreen.refresh();
+    }
+  };
 
   // 4. Carregamento sob demanda do Estúdio de Balões (mantém a abertura inicial leve)
   let balloonStudioModal: BalloonStudioModal | null = null;
@@ -66,27 +91,11 @@ async function bootstrap() {
                 canvasEngine.fitToView();
               }
 
-              if (bottomDock) {
-                bottomDock.invalidateCustomItemsCache();
-                if (bottomDock.activeTab === 'my-items') {
-                  await bottomDock.renderMyItemsTab(true);
-                }
-              }
-              if (desktopStudio) {
-                desktopStudio.renderCatalogContent();
-              }
+              await refreshInventoryViews();
             },
             async (_savedItem) => {
               // Callback: Apenas Salvo no Acervo
-              if (bottomDock) {
-                bottomDock.invalidateCustomItemsCache();
-                if (bottomDock.activeTab === 'my-items') {
-                  await bottomDock.renderMyItemsTab(true);
-                }
-              }
-              if (desktopStudio) {
-                desktopStudio.renderCatalogContent();
-              }
+              await refreshInventoryViews();
             }
           );
 
@@ -122,9 +131,15 @@ async function bootstrap() {
     },
     onScreenChange: (newScreen) => {
       if (newScreen === 'home') {
-        homeScreen.show();
+        homeScreen?.show();
       } else {
-        homeScreen.hide();
+        homeScreen?.hide();
+      }
+      if (newScreen !== 'my-inventory') {
+        myInventoryScreen?.hide();
+      }
+      if (newScreen !== 'templates') {
+        templatesScreen?.hide();
       }
       if (newScreen === 'scenario') {
         canvasEngine.fitToView();
@@ -139,28 +154,14 @@ async function bootstrap() {
 
   const inventoryModal = new InventoryModal(
     async (newItem) => {
-      await canvasEngine.addItem(newItem);
-      if (bottomDock) {
-        bottomDock.invalidateCustomItemsCache();
-        if (bottomDock.activeTab === 'my-items') {
-          await bottomDock.renderMyItemsTab(true);
-        }
+      if (screenManager.activeScreen === 'scenario') {
+        await canvasEngine.addItem(newItem);
       }
-      if (desktopStudio) {
-        desktopStudio.renderCatalogContent();
-      }
+      await refreshInventoryViews();
     },
     async (updatedItem) => {
       await canvasEngine.updateItemMeta(updatedItem);
-      if (bottomDock) {
-        bottomDock.invalidateCustomItemsCache();
-        if (bottomDock.activeTab === 'my-items') {
-          await bottomDock.renderMyItemsTab(true);
-        }
-      }
-      if (desktopStudio) {
-        desktopStudio.renderCatalogContent();
-      }
+      await refreshInventoryViews();
     }
   );
 
@@ -351,8 +352,55 @@ async function bootstrap() {
     }
   };
 
-  // 11. Menu Inicial (Home Screen) & Controlador de Splash Screen
-  const homeScreen = new HomeScreen({
+  // 11. Módulo Dedicado de Meu Acervo & Menu Inicial (Home Screen estilo Canva)
+  myInventoryScreen = new MyInventoryScreen(confirmModal, {
+    onBack: () => {
+      screenManager.navigateTo('home');
+    },
+    onAddItem: () => {
+      inventoryModal.open();
+    },
+    onEditItem: (item) => {
+      inventoryModal.open(item);
+    },
+    onUseItemInNewScene: async (item) => {
+      myInventoryScreen?.hide();
+      projectsModal.executeNewProject();
+      await canvasEngine.addItem(item);
+      screenManager.navigateTo('scenario');
+      canvasEngine.fitToView();
+    },
+    onInventoryChanged: () => {
+      void refreshInventoryViews();
+    }
+  });
+
+  accountModal = new AccountModal({
+    onOpenProjects: () => {
+      projectsModal.openProjectsScreen(false);
+      screenManager.navigateTo('projects');
+    },
+    onOpenMyInventory: () => {
+      void myInventoryScreen?.open();
+      screenManager.navigateTo('my-inventory');
+    }
+  });
+
+  templatesScreen = new TemplatesScreen({
+    onBack: () => {
+      screenManager.navigateTo('home');
+    },
+    onSelectTemplate: async (template) => {
+      await projectsModal.loadTemplate(template);
+    },
+    onNewBlankScene: async () => {
+      projectsModal.executeNewProject();
+      screenManager.navigateTo('scenario');
+      canvasEngine.fitToView();
+    }
+  });
+
+  homeScreen = new HomeScreen({
     onNewScene: async () => {
       projectsModal.executeNewProject();
       screenManager.navigateTo('scenario');
@@ -362,6 +410,16 @@ async function bootstrap() {
       projectsModal.openProjectsScreen(false);
       screenManager.navigateTo('projects');
     },
+    onOpenProject: async (project) => {
+      await projectsModal.loadProject(project);
+    },
+    onOpenTemplates: () => {
+      templatesScreen?.open();
+      screenManager.navigateTo('templates');
+    },
+    onOpenTemplate: async (template) => {
+      await projectsModal.loadTemplate(template);
+    },
     onOpenBalloonStudio: async () => {
       const studio = await getBalloonStudioModal();
       studio.open({
@@ -369,6 +427,16 @@ async function bootstrap() {
         onExit: () => screenManager.forceNavigateTo('home')
       });
       screenManager.navigateTo('balloon-studio');
+    },
+    onOpenMyInventory: async () => {
+      await myInventoryScreen?.open();
+      screenManager.navigateTo('my-inventory');
+    },
+    onQuickAddInventoryItem: () => {
+      inventoryModal.open();
+    },
+    onOpenAccount: () => {
+      accountModal?.open();
     },
     onBeforeExitToHome: async () => {
       return true;
@@ -399,15 +467,7 @@ async function bootstrap() {
   };
 
   projectsModal.onDataRestored = () => {
-    if (bottomDock) {
-      bottomDock.invalidateCustomItemsCache();
-      if (bottomDock.activeTab === 'my-items') {
-        void bottomDock.renderMyItemsTab(true);
-      }
-    }
-    if (desktopStudio) {
-      desktopStudio.renderCatalogContent();
-    }
+    void refreshInventoryViews();
   };
 
   const SCENARIO_RECOVERY_KEY = 'decoraly_scenario_recovery_v1';
@@ -573,9 +633,19 @@ async function bootstrap() {
       return;
     }
 
-    // 5. Se estiver na tela de projetos, volta para a tela de origem (estúdio ou home)
+    // 5. Se estiver na tela de projetos ou no Meu Acervo, volta para a tela de origem
     if (screenManager.activeScreen === 'projects') {
       projectsModal.closeProjectsScreen();
+      return;
+    }
+
+    if (screenManager.activeScreen === 'my-inventory') {
+      myInventoryScreen?.close();
+      return;
+    }
+
+    if (screenManager.activeScreen === 'templates') {
+      templatesScreen?.close();
       return;
     }
 

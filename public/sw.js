@@ -49,7 +49,6 @@ function isStaticRootAsset(url) {
   if (url.origin !== self.location.origin) return false;
   return (
     url.pathname === '/manifest.json' ||
-    url.pathname === '/favicon.svg' ||
     url.pathname === '/logo-decoraly.png' ||
     url.pathname === '/pwa-icon-512.png'
   );

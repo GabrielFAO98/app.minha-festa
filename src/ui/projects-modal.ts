@@ -4,6 +4,7 @@ import { downloadBackupFile, parseAndValidateBackup, importBackupPayload } from 
 import { CanvasEngine, DEFAULT_SCENARIO_BG } from '../core/canvas-engine';
 import { renameModal } from './rename-modal';
 import type { ConfirmModal } from './confirm-modal';
+import type { ScenarioTemplate } from '../core/scenario-templates';
 import type { ProjectData } from '../types';
 
 export class ProjectsModal {
@@ -514,6 +515,44 @@ export class ProjectsModal {
       this.canvasEngine.fitToView();
     } catch (err) {
       console.error('Erro ao carregar cenário:', err);
+    }
+  }
+
+  // Iniciar Novo Cenário a partir de um Template Pronto
+  async loadTemplate(template: ScenarioTemplate): Promise<void> {
+    try {
+      const now = Date.now();
+      const clonedElements = template.elements.map((el, idx) => ({
+        ...el,
+        instanceId: `tmpl-${now}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+        ...(el.modularColors ? { modularColors: [...el.modularColors] } : {})
+      }));
+
+      this.canvasEngine.clearScene(true);
+      await this.canvasEngine.setEnvironmentScenario(template.bgImageUrl || DEFAULT_SCENARIO_BG);
+      await this.canvasEngine.loadSceneElements(clonedElements);
+
+      this.currentProjectId = null;
+      this.currentProjectTitle = template.title || 'Novo Cenário';
+      this.hasCustomName = true;
+      this.hasEverBeenSaved = false;
+      this.isDirty = false;
+
+      if (this.titleDisplay) {
+        this.titleDisplay.textContent = this.currentProjectTitle;
+      }
+      if (this.titleInput) {
+        this.titleInput.value = this.currentProjectTitle;
+      }
+
+      this.canvasEngine.saveSnapshot();
+      this.markClean();
+      this.hideProjectsScreen();
+
+      this.onProjectLoaded?.();
+      this.canvasEngine.fitToView();
+    } catch (err) {
+      console.error('Erro ao carregar template de cenário:', err);
     }
   }
 

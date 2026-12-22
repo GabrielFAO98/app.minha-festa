@@ -29,114 +29,268 @@
     </div>
   </div>
 
-  <!-- 2. Menu Inicial (Home Screen com os 4 Cards) -->
+  <!-- 2. Menu Inicial (Home Screen — Opção 2 Minimalista Fluido) -->
   <div id="home-screen" class="home-screen">
-    <div class="home-container">
-      <header class="home-header">
+    <div class="home-shell">
+      <!-- Topo Clean: Marca + Conta -->
+      <header class="home-topbar">
         <div class="home-brand">
           <div class="home-brand-icon">
-            <img src="/logo-decoraly.png" alt="Decoraly" width="44" height="44" />
+            <img src="/logo-decoraly.png" alt="Decoraly" width="34" height="34" />
           </div>
-          <div>
-            <h1 class="home-title">Decoraly</h1>
-          </div>
+          <h1 class="home-title">Decoraly</h1>
         </div>
-        <p class="home-welcome">O que você deseja fazer agora?</p>
+
+        <button type="button" id="btn-home-account" class="home-account-trigger" aria-label="Minha Conta" title="Minha Conta e Configurações">
+          <span class="home-account-info">
+            <span id="home-account-name" class="home-account-name">Minha conta</span>
+            <span id="home-account-plan" class="home-account-plan is-basic">Basic</span>
+          </span>
+          <span id="home-account-avatar" class="home-account-avatar" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+              <circle cx="12" cy="7" r="4"></circle>
+            </svg>
+          </span>
+        </button>
       </header>
 
-      <div class="home-cards-grid">
-        <!-- Card 1: Novo Cenário (Ativo) -->
-        <div id="card-new-scene" class="home-card card-primary" role="button" tabindex="0">
-          <div class="home-card-header">
-            <div class="home-card-icon-badge badge-primary">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                <line x1="12" y1="5" x2="12" y2="19"></line>
-                <line x1="5" y1="12" x2="19" y2="12"></line>
-              </svg>
+      <main class="home-content">
+        <!-- 2 Cards Full-Width Individuais (Opção 2 — Minimalista Fluido) -->
+        <section class="home-hero-cards" aria-label="Criar agora">
+          <!-- Card 1: Novo Cenário (Sketch) -->
+          <div id="btn-home-new-scene" class="home-studio-card home-studio-card-scene" role="button" tabindex="0">
+            <div class="home-studio-card-inner">
+              <span class="home-studio-ico home-studio-ico-gold" aria-hidden="true">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round">
+                  <line x1="12" y1="5" x2="12" y2="19"></line>
+                  <line x1="5" y1="12" x2="19" y2="12"></line>
+                </svg>
+              </span>
+              <h2 class="home-studio-title">Novo Cenário</h2>
+              <p class="home-studio-desc">Comece do zero em escala real</p>
+              <span class="home-studio-link">Começar →</span>
             </div>
-            <div class="home-card-arrow">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          </div>
+
+          <!-- Card 2: Estúdio de Balões (Criação de Arranjo) -->
+          <div id="home-balloon-banner" class="home-studio-card home-studio-card-balloon" role="button" tabindex="0">
+            <div class="home-studio-card-inner">
+              <span class="home-studio-ico home-studio-ico-light" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M9.5 2.5C6.2 2.5 3.8 5.2 3.8 8.6c0 3.5 3.6 7.5 5.7 8.9 1-.7 2.2-1.7 3.2-3"></path>
+                  <path d="M15.1 9.6c.1-.3.1-.7.1-1 0-3.4-2.4-6.1-5.7-6.1"></path>
+                  <path d="M9.5 17.5v3.5"></path>
+                  <circle cx="17.2" cy="16.8" r="2.2"></circle>
+                  <path d="M17.2 12.8v1.2M17.2 19.6v1.2M13.2 16.8h1.2M20 16.8h1.2M14.4 14l.85.85M19.15 18.75l.85.85M20 14l-.85.85M15.25 18.75l-.85.85"></path>
+                </svg>
+              </span>
+              <h2 class="home-studio-title">Estúdio de Balões</h2>
+              <p class="home-studio-desc">Crie arcos e combine cores</p>
+              <span class="home-studio-link">Criar arranjo →</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Seção 1: Projetos Recentes (aparece somente se houver projetos salvos) -->
+        <section id="home-recent-section" class="home-section" style="display: none;" aria-label="Projetos recentes">
+          <div class="home-section-header">
+            <h2 class="home-section-title">Projetos recentes</h2>
+            <button type="button" id="btn-home-view-all-projects" class="home-section-link">Ver todos →</button>
+          </div>
+          <div id="home-recent-grid" class="home-recent-rail"></div>
+        </section>
+
+        <!-- Seção 2: Templates Prontos (Carrossel horizontal + Ver todos) -->
+        <section id="home-templates-section" class="home-section" aria-label="Templates prontos">
+          <div class="home-section-header">
+            <h2 class="home-section-title">Templates prontos</h2>
+            <button type="button" id="btn-home-view-all-templates" class="home-section-link">Ver todos →</button>
+          </div>
+          <div id="home-templates-grid" class="home-templates-carousel"></div>
+        </section>
+
+        <!-- Seção 3: Meu Acervo (Card compacto visual + faixa de peças) -->
+        <section id="home-inventory-section" class="home-section" aria-label="Meu Acervo">
+          <div class="home-section-header">
+            <h2 class="home-section-title">Meu Acervo</h2>
+            <button type="button" id="btn-home-open-inventory" class="home-section-link">Abrir acervo →</button>
+          </div>
+
+          <div id="home-inventory-features-card" class="home-acervo-hero-card" role="button" tabindex="0">
+            <div class="home-acervo-copy">
+              <span class="home-acervo-eyebrow">
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M12 2l2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2z"></path>
+                </svg>
+                Recorte automático IA
+              </span>
+              <h3 class="home-acervo-headline">Suas peças reais nos cenários</h3>
+              <p class="home-acervo-sub">Tire foto, remova o fundo e organize medidas e valores.</p>
+              <div class="home-acervo-cta-row">
+                <button type="button" id="btn-home-acervo-card-add" class="home-acervo-pill-btn">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true">
+                    <line x1="12" y1="5" x2="12" y2="19"></line>
+                    <line x1="5" y1="12" x2="19" y2="12"></line>
+                  </svg>
+                  <span id="home-acervo-card-add-label">Cadastrar peça</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="home-acervo-visual" aria-hidden="true">
+              <span class="home-acervo-ai-spark">
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M12 2l2.1 6.5L21 11l-6.9 2.5L12 20l-2.1-6.5L3 11l6.9-2.5z"></path>
+                </svg>
+              </span>
+              <img class="home-acervo-vis-item home-acervo-vis-mesa" src="/items/mesa-cone-ripada.png" alt="" loading="lazy" />
+              <img class="home-acervo-vis-item home-acervo-vis-boleira" src="/items/acessorio-boleira-dourada-luxo.webp" alt="" loading="lazy" />
+              <img class="home-acervo-vis-item home-acervo-vis-girafa" src="/items/acessorio-pelucia-girafa-safari.webp" alt="" loading="lazy" />
+            </div>
+          </div>
+
+          <div id="home-inventory-preview" class="home-inventory-preview"></div>
+        </section>
+
+        <!-- Seção 4 (Abaixo de tudo): Div sobre o Plano Pro (Identidade Roxo/Rosa do Logo) -->
+        <section id="home-pro-section" class="home-section" aria-label="Decoraly Pro">
+          <div id="home-pro-banner" class="home-pro-card" role="button" tabindex="0">
+            <svg class="home-pro-sparkle-deco" width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 2l2.1 6.7L21 11l-6.9 2.3L12 20l-2.1-6.7L3 11l6.9-2.3z"></path>
+            </svg>
+            <div class="home-pro-copy">
+              <span class="home-pro-kicker">
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M12 2l2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2z"></path>
+                </svg>
+                Decoraly Pro
+              </span>
+              <h2 class="home-pro-title">Apresente decorações que fecham mais clientes</h2>
+              <p class="home-pro-desc">
+                Libere fotos realistas com IA, projetos ilimitados, acervo completo e sincronização na nuvem.
+              </p>
+              <div class="home-pro-perks">
+                <span class="home-pro-perk-chip">✦ Realismo com IA</span>
+                <span class="home-pro-perk-chip">✦ Projetos ilimitados</span>
+                <span class="home-pro-perk-chip">✦ Nuvem</span>
+              </div>
+            </div>
+            <button type="button" id="btn-home-open-pro" class="home-pro-cta">
+              <span>Conhecer Plano Pro</span>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <line x1="5" y1="12" x2="19" y2="12"></line>
                 <polyline points="12 5 19 12 12 19"></polyline>
               </svg>
+            </button>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- Barra Inferior Fixa da Home (Mobile estilo Canva) -->
+    <nav class="home-bottom-nav" aria-label="Navegação principal">
+      <button type="button" id="btn-home-nav-start" class="home-nav-btn active">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+          <polyline points="9 22 9 12 15 12 15 22"></polyline>
+        </svg>
+        <span>Início</span>
+      </button>
+      <button type="button" id="btn-home-nav-projects" class="home-nav-btn">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+        </svg>
+        <span>Projetos</span>
+      </button>
+      <button type="button" id="btn-home-nav-create" class="home-nav-fab" aria-label="Criar Novo Cenário" title="Criar Novo Cenário">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round">
+          <line x1="12" y1="5" x2="12" y2="19"></line>
+          <line x1="5" y1="12" x2="19" y2="12"></line>
+        </svg>
+      </button>
+      <button type="button" id="btn-home-nav-balloons" class="home-nav-btn">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9.5 2.5C6.2 2.5 3.8 5.2 3.8 8.6c0 3.5 3.6 7.5 5.7 8.9 1-.7 2.2-1.7 3.2-3"></path>
+          <path d="M15.1 9.6c.1-.3.1-.7.1-1 0-3.4-2.4-6.1-5.7-6.1"></path>
+          <path d="M9.5 17.5v3.5"></path>
+          <circle cx="17.2" cy="16.8" r="2.2"></circle>
+          <path d="M17.2 12.8v1.2M17.2 19.6v1.2M13.2 16.8h1.2M20 16.8h1.2M14.4 14l.85.85M19.15 18.75l.85.85M20 14l-.85.85M15.25 18.75l-.85.85"></path>
+        </svg>
+        <span>Balões</span>
+      </button>
+      <button type="button" id="btn-home-nav-inventory" class="home-nav-btn">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"></path>
+          <path d="m3.3 7 8.7 5 8.7-5"></path>
+          <path d="M12 22V12"></path>
+        </svg>
+        <span>Acervo</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- MODAL: Minha Conta & Configurações (Pronto para Área de Membros / Login) -->
+  <div id="account-modal" class="modal-backdrop">
+    <div class="modal-container account-modal-container">
+      <div class="modal-header">
+        <div class="modal-title">Minha Conta</div>
+        <button id="btn-close-account-modal" class="modal-close-btn" aria-label="Fechar">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+      <div class="modal-body account-modal-body">
+        <div class="account-profile-card">
+          <div class="account-avatar-wrap">
+            <div id="account-modal-avatar" class="account-modal-avatar">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                <circle cx="12" cy="7" r="4"></circle>
+              </svg>
             </div>
+            <button type="button" id="btn-account-change-photo" class="account-avatar-cam-btn" title="Alterar foto" aria-label="Alterar foto">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+                <circle cx="12" cy="13" r="4"></circle>
+              </svg>
+            </button>
+            <input type="file" id="account-photo-input" accept="image/*" style="display: none;" />
           </div>
-          <div class="home-card-body">
-            <h2 class="home-card-title">Novo Cenário</h2>
-            <p class="home-card-desc">Monte decorações do zero com painéis, cilindros e arranjos em escala real.</p>
-          </div>
-          <div class="home-card-footer">
-            <span class="home-card-cta">Começar Agora →</span>
+          <div class="account-profile-meta">
+            <strong id="account-profile-heading">Minha Conta</strong>
+            <span id="account-profile-sub">Adicione seu nome ou o da sua empresa</span>
+            <button type="button" id="btn-account-remove-photo" class="account-remove-photo-btn" style="display: none;">Remover foto</button>
           </div>
         </div>
 
-        <!-- Card 2: Projetos Salvos (Ativo) -->
-        <div id="card-saved-projects" class="home-card" role="button" tabindex="0">
-          <div class="home-card-header">
-            <div class="home-card-icon-badge">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
-              </svg>
-            </div>
-            <div class="home-card-arrow">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                <line x1="5" y1="12" x2="19" y2="12"></line>
-                <polyline points="12 5 19 12 12 19"></polyline>
-              </svg>
-            </div>
+        <form id="account-profile-form" class="account-form">
+          <div class="form-group">
+            <label class="form-label" for="account-display-name">Seu nome ou nome da empresa</label>
+            <input type="text" id="account-display-name" class="form-input" placeholder="Ex: Encanto Festas ou Ana Decor" maxlength="50" />
           </div>
-          <div class="home-card-body">
-            <h2 class="home-card-title">Projetos Salvos</h2>
-            <p class="home-card-desc">Abra e continue editando cenários guardados neste dispositivo.</p>
+          <button type="submit" id="btn-save-account-profile" class="btn-primary account-save-btn">Salvar perfil</button>
+          <p id="account-save-feedback" class="account-save-feedback" style="display: none;"></p>
+        </form>
+
+        <div class="account-member-box">
+          <div class="account-member-head">
+            <span class="account-member-title">Plano Decoraly Pro &amp; Nuvem</span>
+            <span class="account-member-status">Em breve</span>
           </div>
-          <div class="home-card-footer">
-            <span class="home-card-cta">Acessar Salvos →</span>
-          </div>
+          <p class="account-member-desc">
+            Em breve você poderá entrar com e-mail ou Google para sincronizar seus cenários e acervo na nuvem e gerenciar sua assinatura Pro.
+          </p>
         </div>
 
-        <!-- Card 3: Estúdio de Balões (Ativo) -->
-        <div id="card-balloon-studio" class="home-card" role="button" tabindex="0">
-          <div class="home-card-header">
-            <div class="home-card-icon-badge badge-accent">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 2C7.58 2 4 5.58 4 10c0 4.5 5.5 10 8 11.5 2.5-1.5 8-7 8-11.5 0-4.42-3.58-8-8-8z"/>
-                <path d="M12 21.5v2"/>
-                <path d="M10 23.5h4"/>
-              </svg>
-            </div>
-            <div class="home-card-arrow">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                <line x1="5" y1="12" x2="19" y2="12"></line>
-                <polyline points="12 5 19 12 12 19"></polyline>
-              </svg>
-            </div>
-          </div>
-          <div class="home-card-body">
-            <h2 class="home-card-title">Estúdio de Balões</h2>
-            <p class="home-card-desc">Crie arcos e clusters orgânicos personalizados, balões com glitter e vincule cores.</p>
-          </div>
-          <div class="home-card-footer">
-            <span class="home-card-cta">Criar Balões →</span>
-          </div>
-        </div>
-
-        <!-- Card 4: Modelos de Cenário (Acinzentado / Não clicável) -->
-        <div class="home-card card-disabled" aria-disabled="true">
-          <div class="home-card-header">
-            <div class="home-card-icon-badge">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>
-              </svg>
-            </div>
-            <span class="home-card-tag-badge">Em breve</span>
-          </div>
-          <div class="home-card-body">
-            <h2 class="home-card-title">Modelos de Cenário</h2>
-            <p class="home-card-desc">Inspirações de temas populares pré-montados prontos para personalizar.</p>
-          </div>
-          <div class="home-card-footer">
-            <span class="home-card-cta-disabled">Indisponível</span>
-          </div>
+        <div class="account-quick-links">
+          <button type="button" id="btn-account-go-projects" class="account-link-row">
+            <span>Meus Projetos e Cópia de Segurança</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+          </button>
+          <button type="button" id="btn-account-go-inventory" class="account-link-row">
+            <span>Gerenciar Meu Acervo</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+          </button>
         </div>
       </div>
     </div>
@@ -212,6 +366,87 @@
     </div>
   </div>
 
+  <!-- 3b. Tela Exclusiva do Módulo Meu Acervo -->
+  <div id="my-inventory-screen" class="projects-screen my-inventory-screen hidden">
+    <div class="projects-screen-container my-inventory-container">
+      <header class="projects-screen-header">
+        <div class="projects-screen-header-left">
+          <button id="btn-my-inventory-back" class="btn-projects-back" title="Voltar ao Menu Inicial" aria-label="Voltar">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="19" y1="12" x2="5" y2="12"></line>
+              <polyline points="12 19 5 12 12 5"></polyline>
+            </svg>
+            <span class="btn-projects-back-text">Voltar</span>
+          </button>
+          <div class="projects-title-box">
+            <h1 class="projects-screen-title">Meu Acervo</h1>
+            <span id="my-inventory-count" class="projects-screen-subtitle">0 peças no seu acervo</span>
+          </div>
+        </div>
+        <div class="projects-screen-header-right">
+          <button type="button" id="btn-my-inventory-add" class="btn-primary btn-header-new-scene">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round">
+              <line x1="12" y1="5" x2="12" y2="19"></line>
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+            </svg>
+            <span>Nova Peça</span>
+          </button>
+        </div>
+      </header>
+
+      <div class="my-inventory-controls">
+        <div class="my-inventory-search-wrap">
+          <svg class="my-inventory-search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input type="search" id="my-inventory-search" class="my-inventory-search-input" placeholder="Buscar peça pelo nome..." autocomplete="off" />
+        </div>
+        <div id="my-inventory-categories" class="my-inventory-categories" role="tablist" aria-label="Filtrar por categoria"></div>
+      </div>
+
+      <main class="projects-screen-body">
+        <div id="my-inventory-grid" class="my-inventory-grid"></div>
+      </main>
+    </div>
+  </div>
+
+  <!-- 3c. Tela Dedicada de Templates (Categorias por Tipo de Festa) -->
+  <div id="templates-screen" class="projects-screen templates-screen hidden">
+    <div class="projects-screen-container my-inventory-container">
+      <header class="projects-screen-header">
+        <div class="projects-screen-header-left">
+          <button id="btn-templates-back" class="btn-projects-back" title="Voltar ao Menu Inicial" aria-label="Voltar">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="19" y1="12" x2="5" y2="12"></line>
+              <polyline points="12 19 5 12 12 5"></polyline>
+            </svg>
+            <span class="btn-projects-back-text">Voltar</span>
+          </button>
+          <div class="projects-title-box">
+            <h1 class="projects-screen-title">Templates</h1>
+            <span id="templates-screen-count" class="projects-screen-subtitle">5 modelos prontos</span>
+          </div>
+        </div>
+        <div class="projects-screen-header-right">
+          <button type="button" id="btn-templates-new-scene" class="btn-primary btn-header-new-scene">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round">
+              <line x1="12" y1="5" x2="12" y2="19"></line>
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+            </svg>
+            <span>Novo Cenário</span>
+          </button>
+        </div>
+      </header>
+
+      <div id="templates-screen-categories" class="my-inventory-categories" role="tablist" aria-label="Categorias de festas"></div>
+
+      <main class="projects-screen-body">
+        <div id="templates-screen-grid" class="templates-page-grid"></div>
+      </main>
+    </div>
+  </div>
+
   <div class="app-shell">
     <!-- Header Superior -->
     <header class="app-header">
@@ -239,9 +474,12 @@
       </div>
       <div class="header-actions">
         <button id="btn-header-balloon-studio" class="btn-header btn-header-ghost" title="Estúdio de Balões (Criador Orgânico)">
-          <svg class="header-btn-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 2C7.58 2 4 5.58 4 10c0 4.5 5.5 10 8 11.5 2.5-1.5 8-7 8-11.5 0-4.42-3.58-8-8-8z"/>
-            <path d="M12 21.5v2"/>
+          <svg class="header-btn-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9.5 2.5C6.2 2.5 3.8 5.2 3.8 8.6c0 3.5 3.6 7.5 5.7 8.9 1-.7 2.2-1.7 3.2-3"></path>
+            <path d="M15.1 9.6c.1-.3.1-.7.1-1 0-3.4-2.4-6.1-5.7-6.1"></path>
+            <path d="M9.5 17.5v3.5"></path>
+            <circle cx="17.2" cy="16.8" r="2.2"></circle>
+            <path d="M17.2 12.8v1.2M17.2 19.6v1.2M13.2 16.8h1.2M20 16.8h1.2M14.4 14l.85.85M19.15 18.75l.85.85M20 14l-.85.85M15.25 18.75l-.85.85"></path>
           </svg>
           <span class="header-btn-label">Estúdio de Balões</span>
         </button>

@@ -1,7 +1,7 @@
 // Gerenciador Central de Telas e Navegação Exclusiva (View State Machine)
 // Garante que NUNCA haja telas empilhadas ou rodando em plano de fundo.
 
-export type AppScreen = 'home' | 'scenario' | 'balloon-studio' | 'projects';
+export type AppScreen = 'home' | 'scenario' | 'balloon-studio' | 'projects' | 'my-inventory' | 'templates';
 
 export interface ScreenManagerDelegate {
   onBeforeExitScreen?: (fromScreen: AppScreen, toScreen: AppScreen) => Promise<boolean>;
@@ -63,6 +63,8 @@ export class ScreenManager {
     document.body.classList.toggle('screen-scenario', screen === 'scenario');
     document.body.classList.toggle('screen-home', screen === 'home');
     document.body.classList.toggle('screen-projects', screen === 'projects');
+    document.body.classList.toggle('screen-my-inventory', screen === 'my-inventory');
+    document.body.classList.toggle('screen-templates', screen === 'templates');
 
     // Despacha evento de redimensionamento para o Konva se entrar em scenario
     if (screen === 'scenario') {

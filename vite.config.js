@@ -39,7 +39,6 @@ function decoralyPwaShellPlugin() {
         '/',
         '/index.html',
         '/manifest.json',
-        '/favicon.svg',
         '/logo-decoraly.png',
         '/pwa-icon-512.png'
       ]);

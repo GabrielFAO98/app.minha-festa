@@ -1,10 +1,14 @@
 // Motor de Criação, Renderização e Cálculo de Balões Orgânicos
 // Padrão de Alto Nível para Decoração de Festas Profissionais
 
+import { buildBalloonStudioTemplates } from './balloon-arrangement-builder';
+
 export type BalloonSizeInches = 5 | 7 | 9 | 10 | 12 | 16 | 18 | 24 | 36;
-export type BalloonShape = 'round' | 'star';
+export type BalloonShape = 'round' | 'star' | 'heart' | 'orbz' | 'bubble';
 export type BalloonFinish = 'satin' | 'matte' | 'chrome' | 'crystal' | 'glitter';
 export type BalloonSlot = 'A' | 'B' | 'C' | 'D' | 'E' | 'custom';
+export type BalloonTemplateCategory = 'pequenos' | 'paineis' | 'grandes';
+export type BackdropGuideMode = 'redondo' | 'romano' | 'cilindro' | 'livre';
 
 export interface BalloonPiece {
   id: string;
@@ -21,6 +25,12 @@ export interface BalloonPiece {
   source?: 'model' | 'user';
   coverUrl?: string;
   groupId?: string;
+  /** Ponto de amarração inferior do fitilho para balões flutuantes (buquês) */
+  stringTo?: { x: number; y: number };
+  /** Exibe o nozinho / gargalo do balão (automático quando há stringTo) */
+  showKnot?: boolean;
+  /** Suave afinamento orgânico em formato de pera (0..0.20) */
+  taper?: number;
 }
 
 export interface BalloonPaletteConfig {
@@ -50,6 +60,8 @@ export interface BalloonModelTemplate {
   id: string;
   name: string;
   description: string;
+  category?: BalloonTemplateCategory;
+  recommendedBackdrop?: BackdropGuideMode;
   pieces: BalloonPiece[];
   palette: BalloonPaletteConfig;
   defaultWidthCm: number;
@@ -151,15 +163,22 @@ function hslToRgb(h: number, s: number, l: number): { r: number; g: number; b: n
 function shadeLatexColor(hex: string, lDelta: number, sBoost: number = 0): string {
   const { r, g, b } = hexToRgb(hex);
   const hsl = rgbToHsl(r, g, b);
-  if (hsl.s < 0.08 && hsl.l > 0.88) {
-    const nl = Math.max(0.05, Math.min(1, hsl.l + lDelta * 0.66));
-    const rgb = hslToRgb(0.09, lDelta < 0 ? 0.08 : 0.02, nl);
+  // Brancos e off-whites ganham sombra quente (taupe/pérola suave) em vez de cinza sujo
+  if (hsl.s < 0.10 && hsl.l > 0.86) {
+    const nl = Math.max(0.08, Math.min(1, hsl.l + lDelta * 0.72));
+    const rgb = hslToRgb(0.085, lDelta < 0 ? 0.13 : 0.03, nl);
+    return rgbToHex(rgb.r, rgb.g, rgb.b);
+  }
+  // Pretos e grafites escuros ganham leve lift de brilho para preservar volume 3D
+  if (hsl.l < 0.14 && lDelta > 0) {
+    const nl = Math.min(0.75, hsl.l + lDelta * 1.15);
+    const rgb = hslToRgb(hsl.h, Math.max(0, hsl.s * 0.6), nl);
     return rgbToHex(rgb.r, rgb.g, rgb.b);
   }
   const rgb = hslToRgb(
     hsl.h,
     Math.max(0, Math.min(1, hsl.s + sBoost)),
-    Math.max(0.04, Math.min(0.99, hsl.l + lDelta))
+    Math.max(0.03, Math.min(0.99, hsl.l + lDelta))
   );
   return rgbToHex(rgb.r, rgb.g, rgb.b);
 }
@@ -223,7 +242,7 @@ export const FASHION_BALLOON_COLORS: FashionColor[] = [
 export function getFriendlyColorName(hex: string): string {
   if (!hex) return 'Cor Personalizada';
   const clean = hex.toLowerCase().trim();
-  const exact = FASHION_BALLOON_COLORS.find(c => c.hex.toLowerCase() === clean);
+  const exact = FASHION_BALLOON_COLORS.find((c) => c.hex.toLowerCase() === clean);
   if (exact) return exact.name;
 
   const { r: r1, g: g1, b: b1 } = hexToRgb(clean);
@@ -345,7 +364,6 @@ export const STUDIO_PALETTE_PRESETS: { id: string; name: string; palette: Balloo
   }
 ];
 
-// Gera definições SVG (filtros de sombra e gradientes de cada acabamento)
 export function escapeXml(str: string): string {
   return (str || '').replace(/[<>&'"]/g, (c) => {
     switch (c) {
@@ -359,78 +377,105 @@ export function escapeXml(str: string): string {
   });
 }
 
-export function generateStudioDefs(palette: BalloonPaletteConfig, idPrefix: string = ""): string {
+function sanitizeId(str: string): string {
+  return (str || 'p').replace(/[^a-zA-Z0-9_-]/g, '_');
+}
+
+// ============================================================================
+// DEFINIÇÕES DE ILUMINAÇÃO REALISTA DE ESTÚDIO (ZERO FILTROS SVG LENTOS!)
+// ============================================================================
+
+export function generateStudioDefs(palette: BalloonPaletteConfig, idPrefix: string = ''): string {
   let defs = `
     <radialGradient id="${idPrefix}floorShadowGrad" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#0f172a" stop-opacity="0.22"/>
-      <stop offset="60%" stop-color="#0f172a" stop-opacity="0.08"/>
-      <stop offset="100%" stop-color="#0f172a" stop-opacity="0"/>
+      <stop offset="0%" stop-color="#1c1410" stop-opacity="0.22"/>
+      <stop offset="58%" stop-color="#1c1410" stop-opacity="0.09"/>
+      <stop offset="100%" stop-color="#1c1410" stop-opacity="0"/>
     </radialGradient>
-    <radialGradient id="${idPrefix}aoShadow" cx="50%" cy="50%" r="50%">
-      <stop offset="52%" stop-color="#1c120e" stop-opacity="0.22"/>
-      <stop offset="82%" stop-color="#1c120e" stop-opacity="0.08"/>
-      <stop offset="100%" stop-color="#1c120e" stop-opacity="0"/>
+    <radialGradient id="${idPrefix}contactShadowGrad" cx="46%" cy="44%" r="54%">
+      <stop offset="0%" stop-color="#1b100b" stop-opacity="0.34"/>
+      <stop offset="52%" stop-color="#1b100b" stop-opacity="0.22"/>
+      <stop offset="80%" stop-color="#1b100b" stop-opacity="0.07"/>
+      <stop offset="100%" stop-color="#1b100b" stop-opacity="0"/>
     </radialGradient>
-    <radialGradient id="${idPrefix}glare_soft" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.52"/>
-      <stop offset="55%" stop-color="#ffffff" stop-opacity="0.14"/>
+    <radialGradient id="${idPrefix}glare_soft" cx="45%" cy="40%" r="55%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.58"/>
+      <stop offset="48%" stop-color="#ffffff" stop-opacity="0.18"/>
       <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
     </radialGradient>
-    <radialGradient id="${idPrefix}glare_chrome" cx="44%" cy="38%" r="54%">
-      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.94"/>
-      <stop offset="35%" stop-color="#ffffff" stop-opacity="0.42"/>
-      <stop offset="72%" stop-color="#ffffff" stop-opacity="0.06"/>
+    <radialGradient id="${idPrefix}glare_chrome" cx="42%" cy="36%" r="58%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.96"/>
+      <stop offset="32%" stop-color="#ffffff" stop-opacity="0.52"/>
+      <stop offset="68%" stop-color="#ffffff" stop-opacity="0.09"/>
       <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
     </radialGradient>
+    <radialGradient id="${idPrefix}bubble_shell" cx="33%" cy="27%" r="72%" fx="27%" fy="21%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.72"/>
+      <stop offset="14%" stop-color="#ffffff" stop-opacity="0.10"/>
+      <stop offset="62%" stop-color="#e0f2fe" stop-opacity="0.06"/>
+      <stop offset="82%" stop-color="#bae6fd" stop-opacity="0.22"/>
+      <stop offset="92%" stop-color="#e2e8f0" stop-opacity="0.52"/>
+      <stop offset="97%" stop-color="#64748b" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.78"/>
+    </radialGradient>
+    <linearGradient id="${idPrefix}orbz_horizon" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.34"/>
+      <stop offset="38%" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="56%" stop-color="#2b1908" stop-opacity="0.18"/>
+      <stop offset="76%" stop-color="#ffffff" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#2b1908" stop-opacity="0.10"/>
+    </linearGradient>
   `;
 
   const slots: ('A' | 'B' | 'C' | 'D' | 'E')[] = ['A', 'B', 'C', 'D', 'E'];
   for (const slot of slots) {
     const hex = palette[slot] || (slot === 'E' ? '#f8fafc' : '#d4af37');
 
-    // 1. SATIN (preserva matiz em tons pastel + luz rebatida suave na borda)
+    // 1. SATIN: látex acetinado realista — cor pura sem esbranquiçar pastéis + luz rebatida na borda inferior
     defs += `
-    <radialGradient id="${idPrefix}grad_satin_${slot}" cx="36%" cy="32%" r="68%" fx="30%" fy="26%">
-      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.70"/>
-      <stop offset="15%" stop-color="${shadeLatexColor(hex, 0.22, -0.04)}"/>
+    <radialGradient id="${idPrefix}grad_satin_${slot}" cx="35%" cy="30%" r="70%" fx="28%" fy="23%">
+      <stop offset="0%" stop-color="${shadeLatexColor(hex, 0.32, -0.05)}"/>
+      <stop offset="18%" stop-color="${shadeLatexColor(hex, 0.14, -0.02)}"/>
       <stop offset="48%" stop-color="${hex}"/>
-      <stop offset="80%" stop-color="${shadeLatexColor(hex, -0.15, 0.08)}"/>
-      <stop offset="94%" stop-color="${shadeLatexColor(hex, -0.26, 0.12)}"/>
-      <stop offset="100%" stop-color="${shadeLatexColor(hex, -0.14, 0.05)}"/>
+      <stop offset="78%" stop-color="${shadeLatexColor(hex, -0.17, 0.09)}"/>
+      <stop offset="93%" stop-color="${shadeLatexColor(hex, -0.28, 0.13)}"/>
+      <stop offset="100%" stop-color="${shadeLatexColor(hex, -0.14, 0.06)}"/>
     </radialGradient>
     `;
 
-    // 2. MATTE (aveludado natural sem sombra azul-acinzentada)
+    // 2. MATTE / DOUBLE-STUFFED: látex aveludado moderno com volume suave e sombra rica
     defs += `
-    <radialGradient id="${idPrefix}grad_matte_${slot}" cx="38%" cy="34%" r="68%" fx="34%" fy="29%">
-      <stop offset="0%" stop-color="${shadeLatexColor(hex, 0.13, -0.04)}"/>
-      <stop offset="36%" stop-color="${hex}"/>
-      <stop offset="78%" stop-color="${shadeLatexColor(hex, -0.14, 0.07)}"/>
-      <stop offset="100%" stop-color="${shadeLatexColor(hex, -0.23, 0.11)}"/>
+    <radialGradient id="${idPrefix}grad_matte_${slot}" cx="39%" cy="33%" r="72%" fx="34%" fy="27%">
+      <stop offset="0%" stop-color="${shadeLatexColor(hex, 0.16, -0.04)}"/>
+      <stop offset="34%" stop-color="${hex}"/>
+      <stop offset="74%" stop-color="${shadeLatexColor(hex, -0.15, 0.08)}"/>
+      <stop offset="93%" stop-color="${shadeLatexColor(hex, -0.26, 0.12)}"/>
+      <stop offset="100%" stop-color="${shadeLatexColor(hex, -0.16, 0.07)}"/>
     </radialGradient>
     `;
 
-    // 3. CHROME (reflexo metálico realista)
+    // 3. CHROME / REFLEX: espelhado metálico luminoso (ouro/prata/rose vivo, sem tom lamacento)
     defs += `
-    <radialGradient id="${idPrefix}grad_chrome_${slot}" cx="34%" cy="28%" r="72%" fx="28%" fy="22%">
-      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.95"/>
-      <stop offset="14%" stop-color="${shadeLatexColor(hex, 0.32, 0.05)}"/>
-      <stop offset="40%" stop-color="${hex}"/>
-      <stop offset="76%" stop-color="${shadeLatexColor(hex, -0.34, 0.16)}"/>
-      <stop offset="92%" stop-color="${hex}"/>
-      <stop offset="100%" stop-color="${shadeLatexColor(hex, 0.16, 0.04)}"/>
+    <radialGradient id="${idPrefix}grad_chrome_${slot}" cx="33%" cy="27%" r="73%" fx="27%" fy="21%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.96"/>
+      <stop offset="12%" stop-color="${shadeLatexColor(hex, 0.36, 0.05)}"/>
+      <stop offset="36%" stop-color="${shadeLatexColor(hex, 0.08, 0.06)}"/>
+      <stop offset="64%" stop-color="${shadeLatexColor(hex, -0.23, 0.14)}"/>
+      <stop offset="84%" stop-color="${shadeLatexColor(hex, 0.16, 0.10)}"/>
+      <stop offset="95%" stop-color="${shadeLatexColor(hex, -0.10, 0.10)}"/>
+      <stop offset="100%" stop-color="${shadeLatexColor(hex, 0.26, 0.05)}"/>
     </radialGradient>
     `;
 
-    // 4. CRYSTAL
+    // 4. CRYSTAL: translucidez Fresnel com borda colorida nítida
     defs += `
-    <radialGradient id="${idPrefix}grad_crystal_${slot}" cx="35%" cy="32%" r="68%" fx="28%" fy="24%">
-      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.75"/>
-      <stop offset="12%" stop-color="#ffffff" stop-opacity="0.10"/>
-      <stop offset="60%" stop-color="${hex}" stop-opacity="0.04"/>
-      <stop offset="85%" stop-color="${hex}" stop-opacity="0.18"/>
-      <stop offset="96%" stop-color="${adjustColorBrightness(hex, -0.3)}" stop-opacity="0.50"/>
-      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.40"/>
+    <radialGradient id="${idPrefix}grad_crystal_${slot}" cx="34%" cy="30%" r="70%" fx="27%" fy="22%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.72"/>
+      <stop offset="14%" stop-color="#ffffff" stop-opacity="0.08"/>
+      <stop offset="62%" stop-color="${hex}" stop-opacity="0.06"/>
+      <stop offset="84%" stop-color="${hex}" stop-opacity="0.22"/>
+      <stop offset="95%" stop-color="${shadeLatexColor(hex, -0.24, 0.10)}" stop-opacity="0.54"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.45"/>
     </radialGradient>
     `;
 
@@ -446,10 +491,51 @@ export function generateStudioDefs(palette: BalloonPaletteConfig, idPrefix: stri
   return defs;
 }
 
-// Renderiza uma peça de balão individual
+// ============================================================================
+// GERADORES DE GEOMETRIA ORGÂNICA DOS FORMATOS DE BALÃO
+// ============================================================================
+
+/**
+ * Gera contorno vetorial orgânico de balão de látex inflado (sutilmente oval/pera,
+ * nunca um círculo robótico idêntico). Usa apenas 4 curvas cúbicas ultraleves.
+ */
+export function generateLatexBalloonPath(
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  taper: number = 0.07
+): string {
+  const k = 0.55228;
+  const topW = rx * (1 + taper * 0.28);
+  const botW = rx * (1 - taper * 0.68);
+  const bellyY = cy - ry * (taper * 0.32);
+
+  const topY = cy - ry;
+  const botY = cy + ry;
+  const leftX = cx - rx;
+  const rightX = cx + rx;
+
+  const kxTop = topW * k;
+  const kxBot = botW * k;
+  const kyTop = (bellyY - topY) * k;
+  const kyBot = (botY - bellyY) * k;
+
+  return (
+    `M ${cx.toFixed(1)} ${topY.toFixed(1)} ` +
+    `C ${(cx + kxTop).toFixed(1)} ${topY.toFixed(1)}, ${rightX.toFixed(1)} ${(bellyY - kyTop).toFixed(1)}, ${rightX.toFixed(1)} ${bellyY.toFixed(1)} ` +
+    `C ${rightX.toFixed(1)} ${(bellyY + kyBot).toFixed(1)}, ${(cx + kxBot).toFixed(1)} ${botY.toFixed(1)}, ${cx.toFixed(1)} ${botY.toFixed(1)} ` +
+    `C ${(cx - kxBot).toFixed(1)} ${botY.toFixed(1)}, ${leftX.toFixed(1)} ${(bellyY + kyBot).toFixed(1)}, ${leftX.toFixed(1)} ${bellyY.toFixed(1)} ` +
+    `C ${leftX.toFixed(1)} ${(bellyY - kyTop).toFixed(1)}, ${(cx - kxTop).toFixed(1)} ${topY.toFixed(1)}, ${cx.toFixed(1)} ${topY.toFixed(1)} Z`
+  );
+}
+
+/**
+ * Gera contorno estufado de Estrela Metalizada 5 pontas (Mylar Foil)
+ */
 export function generateStarPath(cx: number, cy: number, r: number): string {
-  const outerR = r;
-  const innerR = r * 0.48;
+  const outerR = r * 1.04;
+  const innerR = r * 0.50;
   const points: { x: number; y: number }[] = [];
   for (let i = 0; i < 10; i++) {
     const angle = -Math.PI / 2 + (i * Math.PI) / 5;
@@ -467,20 +553,20 @@ export function generateStarPath(cx: number, cy: number, r: number): string {
     const next = points[(i + 1) % 10];
 
     if (i === 0) {
-      const pStartX = curr.x + (prev.x - curr.x) * 0.15;
-      const pStartY = curr.y + (prev.y - curr.y) * 0.15;
+      const pStartX = curr.x + (prev.x - curr.x) * 0.14;
+      const pStartY = curr.y + (prev.y - curr.y) * 0.14;
       d += `M ${pStartX.toFixed(1)} ${pStartY.toFixed(1)} `;
     }
 
     if (i % 2 === 0) {
-      const p2X = curr.x + (next.x - curr.x) * 0.12;
-      const p2Y = curr.y + (next.y - curr.y) * 0.12;
+      const p2X = curr.x + (next.x - curr.x) * 0.14;
+      const p2Y = curr.y + (next.y - curr.y) * 0.14;
       d += `Q ${curr.x.toFixed(1)} ${curr.y.toFixed(1)}, ${p2X.toFixed(1)} ${p2Y.toFixed(1)} `;
     } else {
-      const p1X = curr.x + (prev.x - curr.x) * 0.25;
-      const p1Y = curr.y + (prev.y - curr.y) * 0.25;
-      const p2X = curr.x + (next.x - curr.x) * 0.25;
-      const p2Y = curr.y + (next.y - curr.y) * 0.25;
+      const p1X = curr.x + (prev.x - curr.x) * 0.24;
+      const p1Y = curr.y + (prev.y - curr.y) * 0.24;
+      const p2X = curr.x + (next.x - curr.x) * 0.24;
+      const p2Y = curr.y + (next.y - curr.y) * 0.24;
       d += `L ${p1X.toFixed(1)} ${p1Y.toFixed(1)} Q ${curr.x.toFixed(1)} ${curr.y.toFixed(1)}, ${p2X.toFixed(1)} ${p2Y.toFixed(1)} `;
     }
   }
@@ -488,7 +574,154 @@ export function generateStarPath(cx: number, cy: number, r: number): string {
   return d;
 }
 
-export function renderBalloonPieceSvg(piece: BalloonPiece, palette: BalloonPaletteConfig, idPrefix: string = ""): string {
+/**
+ * Gera contorno estufado realista de Coração Metalizado (Mylar Foil Heart)
+ */
+export function generateHeartPath(cx: number, cy: number, r: number): string {
+  const s = r * 1.04;
+  const topCleftY = cy - s * 0.42;
+  const botTipY = cy + s * 0.92;
+  return (
+    `M ${cx.toFixed(1)} ${topCleftY.toFixed(1)} ` +
+    `C ${(cx - s * 0.18).toFixed(1)} ${(cy - s * 0.98).toFixed(1)}, ${(cx - s * 1.12).toFixed(1)} ${(cy - s * 0.88).toFixed(1)}, ${(cx - s * 1.04).toFixed(1)} ${(cy - s * 0.14).toFixed(1)} ` +
+    `C ${(cx - s * 0.96).toFixed(1)} ${(cy + s * 0.42).toFixed(1)}, ${(cx - s * 0.34).toFixed(1)} ${(cy + s * 0.68).toFixed(1)}, ${cx.toFixed(1)} ${botTipY.toFixed(1)} ` +
+    `C ${(cx + s * 0.34).toFixed(1)} ${(cy + s * 0.68).toFixed(1)}, ${(cx + s * 0.96).toFixed(1)} ${(cy + s * 0.42).toFixed(1)}, ${(cx + s * 1.04).toFixed(1)} ${(cy - s * 0.14).toFixed(1)} ` +
+    `C ${(cx + s * 1.12).toFixed(1)} ${(cy - s * 0.88).toFixed(1)}, ${(cx + s * 0.18).toFixed(1)} ${(cy - s * 0.98).toFixed(1)}, ${cx.toFixed(1)} ${topCleftY.toFixed(1)} Z`
+  );
+}
+
+/**
+ * Reflexo curvo estilo softbox de estúdio fotográfico acompanhando o ombro superior esquerdo
+ */
+function generateSoftboxHighlightPath(cx: number, cy: number, rx: number, ry: number): string {
+  const p0x = cx - rx * 0.62;
+  const p0y = cy - ry * 0.12;
+  const p1x = cx - rx * 0.48;
+  const p1y = cy - ry * 0.64;
+  const p2x = cx - rx * 0.08;
+  const p2y = cy - ry * 0.72;
+  const p3x = cx - rx * 0.02;
+  const p3y = cy - ry * 0.56;
+  const p4x = cx - rx * 0.34;
+  const p4y = cy - ry * 0.46;
+  const p5x = cx - rx * 0.44;
+  const p5y = cy - ry * 0.08;
+  return (
+    `M ${p0x.toFixed(1)} ${p0y.toFixed(1)} ` +
+    `Q ${p1x.toFixed(1)} ${p1y.toFixed(1)}, ${p2x.toFixed(1)} ${p2y.toFixed(1)} ` +
+    `Q ${p3x.toFixed(1)} ${p3y.toFixed(1)}, ${p4x.toFixed(1)} ${p4y.toFixed(1)} ` +
+    `Q ${p5x.toFixed(1)} ${p5y.toFixed(1)}, ${p0x.toFixed(1)} ${p0y.toFixed(1)} Z`
+  );
+}
+
+/**
+ * Calcula, para cada balão já ordenado por profundidade (fundo -> frente),
+ * os balões imediatamente à frente que projetam sombra de contato real sobre ele.
+ * Zero halos sujos na silhueta externa!
+ */
+export function computeBalloonOccluders(sortedPieces: BalloonPiece[]): Map<string, BalloonPiece[]> {
+  const map = new Map<string, BalloonPiece[]>();
+  const n = sortedPieces.length;
+  for (let i = 0; i < n; i++) {
+    const back = sortedPieces[i];
+    const rb = BALLOON_SIZE_RADIUS_MAP[back.sizeInches] || 28;
+    const occluders: { piece: BalloonPiece; dist: number }[] = [];
+
+    for (let j = i + 1; j < n; j++) {
+      const front = sortedPieces[j];
+      if (front.shape === 'bubble') continue; // Bubble transparente não projeta sombra escura pesada
+      const rf = BALLOON_SIZE_RADIUS_MAP[front.sizeInches] || 28;
+      const dist = Math.hypot(front.x - back.x, front.y - back.y);
+      if (dist < (rb + rf) * 1.05) {
+        occluders.push({ piece: front, dist });
+      }
+    }
+
+    if (occluders.length > 0) {
+      occluders.sort((a, b) => a.dist - b.dist);
+      map.set(back.id, occluders.slice(0, 5).map((o) => o.piece));
+    }
+  }
+  return map;
+}
+
+/**
+ * Renderiza camada de fitilhos / hastes curvas de buquês flutuantes (antes dos balões)
+ */
+export function renderBalloonStringsLayer(
+  pieces: BalloonPiece[],
+  palette: BalloonPaletteConfig
+): string {
+  const piecesWithStrings = pieces.filter((p) => Boolean(p.stringTo));
+  if (piecesWithStrings.length === 0) return '';
+
+  const ribbonHex = palette.C || '#d4af37';
+  const ribbonMain = shadeLatexColor(ribbonHex, -0.08, 0.05);
+  const ribbonLight = shadeLatexColor(ribbonHex, 0.25, -0.05);
+
+  let html = '<g class="balloon-strings-layer">';
+  for (const p of piecesWithStrings) {
+    const r = BALLOON_SIZE_RADIUS_MAP[p.sizeInches] || 28;
+    const rotRad = ((p.rotation || 0) * Math.PI) / 180;
+    const neckDist = p.shape === 'heart' ? r * 0.94 : p.shape === 'star' ? r * 0.56 : r * 1.04;
+    const sx = p.x - Math.sin(rotRad) * neckDist;
+    const sy = p.y + Math.cos(rotRad) * neckDist;
+    const tx = p.stringTo!.x;
+    const ty = p.stringTo!.y;
+
+    const dx = tx - sx;
+    const dy = ty - sy;
+    const sway = clampNumber(dx * 0.28, -22, 22);
+    const c1x = sx + dx * 0.22 - sway * 0.45;
+    const c1y = sy + dy * 0.36;
+    const c2x = sx + dx * 0.78 + sway * 0.35;
+    const c2y = sy + dy * 0.72;
+
+    const d = `M ${sx.toFixed(1)} ${sy.toFixed(1)} C ${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(1)} ${c2y.toFixed(1)}, ${tx.toFixed(1)} ${ty.toFixed(1)}`;
+    html += `<path d="${d}" fill="none" stroke="${ribbonMain}" stroke-width="1.7" stroke-linecap="round" opacity="0.88"/>`;
+    html += `<path d="${d}" fill="none" stroke="${ribbonLight}" stroke-width="0.65" stroke-linecap="round" opacity="0.72"/>`;
+  }
+  html += '</g>';
+  return html;
+}
+
+function clampNumber(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, v));
+}
+
+function renderContactShadows(
+  clipId: string,
+  clipShapeSvg: string,
+  occluders: BalloonPiece[] | undefined,
+  idPrefix: string
+): string {
+  if (!occluders || occluders.length === 0) return '';
+  let ellipses = '';
+  for (const occ of occluders) {
+    const or = BALLOON_SIZE_RADIUS_MAP[occ.sizeInches] || 28;
+    const rx = or * 1.07;
+    const ry = or * 1.09;
+    // Sombra direcional suave acompanhando a luz superior esquerda -> desloca p/ baixo-direita
+    const ox = occ.x + 2.2;
+    const oy = occ.y + 3.2;
+    ellipses += `<ellipse cx="${ox.toFixed(1)}" cy="${oy.toFixed(1)}" rx="${rx.toFixed(1)}" ry="${ry.toFixed(1)}" fill="url(#${idPrefix}contactShadowGrad)"/>`;
+  }
+  return `
+    <clipPath id="${clipId}">${clipShapeSvg}</clipPath>
+    <g clip-path="url(#${clipId})">${ellipses}</g>
+  `;
+}
+
+// ============================================================================
+// RENDERIZADOR REALISTA DE PEÇA INDIVIDUAL (5 FORMATOS × 5 ACABAMENTOS)
+// ============================================================================
+
+export function renderBalloonPieceSvg(
+  piece: BalloonPiece,
+  palette: BalloonPaletteConfig,
+  idPrefix: string = '',
+  occluders?: BalloonPiece[]
+): string {
   const { x, y, sizeInches = 12, slot = 'A', finish = 'satin', glitterColor = '#d4af37' } = piece;
   const r = BALLOON_SIZE_RADIUS_MAP[sizeInches] || 28;
 
@@ -496,60 +729,213 @@ export function renderBalloonPieceSvg(piece: BalloonPiece, palette: BalloonPalet
   const effectiveFinish: BalloonFinish = (slot && slot !== 'custom' && palette.finishes && palette.finishes[slot])
     ? palette.finishes[slot]
     : finish;
-  const gradId = effectiveFinish === 'glitter' ? `${idPrefix}grad_crystal_${effectiveSlot}` : `${idPrefix}grad_${effectiveFinish}_${effectiveSlot}`;
+  const baseHex = (palette as any)[effectiveSlot] || '#d4af37';
+  const gradId = effectiveFinish === 'glitter'
+    ? `${idPrefix}grad_crystal_${effectiveSlot}`
+    : `${idPrefix}grad_${effectiveFinish}_${effectiveSlot}`;
+  const chromeGradId = `${idPrefix}grad_chrome_${effectiveSlot}`;
+  const clipId = `${idPrefix}cp-${sanitizeId(piece.id)}`;
+  const rotAttr = piece.rotation ? ` transform="rotate(${piece.rotation} ${x} ${y})"` : '';
 
+  // --------------------------------------------------------------------------
+  // FORMATO 1: ESTRELA METALIZADA (MYLAR FOIL 18")
+  // --------------------------------------------------------------------------
   if (piece.shape === 'star') {
     const starR = r;
-    const baseHex = (palette as any)[effectiveSlot] || '#f59e0b';
-    const darkEdge = adjustColorBrightness(baseHex, -0.32);
-    const starPathOuter = generateStarPath(x, y, starR + 2);
+    const darkEdge = shadeLatexColor(baseHex, -0.28, 0.14);
+    const brightEdge = shadeLatexColor(baseHex, 0.34, -0.02);
+    const starPathOuter = generateStarPath(x, y, starR + 2.0);
     const starPathInner = generateStarPath(x, y, starR);
-    const tabY = y + starR * 0.90;
-    const tabW = Math.max(6, Math.round(starR * 0.20));
-    const tabH = Math.max(7, Math.round(starR * 0.22));
-
-    const hx = x - starR * 0.12;
-    const hy = y - starR * 0.16;
-    const hrx = starR * 0.42;
-    const hry = starR * 0.32;
+    // Válvula ancorada corretamente no vale inferior central (0.48 * r, nunca flutuando!)
+    const tabY = y + starR * 0.48;
+    const tabW = Math.max(5.5, Math.round(starR * 0.16));
+    const tabH = Math.max(6, Math.round(starR * 0.18));
 
     let crimpLines = '';
     for (let i = 1; i < 10; i += 2) {
       const angle = -Math.PI / 2 + (i * Math.PI) / 5;
-      const valleyX = x + Math.cos(angle) * (starR * 0.48);
-      const valleyY = y + Math.sin(angle) * (starR * 0.48);
-      const innerX = x + Math.cos(angle) * (starR * 0.22);
-      const innerY = y + Math.sin(angle) * (starR * 0.22);
-      crimpLines += `<line x1="${valleyX.toFixed(1)}" y1="${valleyY.toFixed(1)}" x2="${innerX.toFixed(1)}" y2="${innerY.toFixed(1)}" stroke="${darkEdge}" stroke-width="1.1" opacity="0.32"/>`;
+      const vx = x + Math.cos(angle) * (starR * 0.49);
+      const vy = y + Math.sin(angle) * (starR * 0.49);
+      const ix = x + Math.cos(angle) * (starR * 0.22);
+      const iy = y + Math.sin(angle) * (starR * 0.22);
+      crimpLines += `<line x1="${vx.toFixed(1)}" y1="${vy.toFixed(1)}" x2="${ix.toFixed(1)}" y2="${iy.toFixed(1)}" stroke="${darkEdge}" stroke-width="1.15" opacity="0.30"/>`;
     }
+
+    let ridgeLines = '';
+    for (let i = 0; i < 10; i += 2) {
+      const angle = -Math.PI / 2 + (i * Math.PI) / 5;
+      const tx = x + Math.cos(angle) * (starR * 0.74);
+      const ty = y + Math.sin(angle) * (starR * 0.74);
+      ridgeLines += `<line x1="${x.toFixed(1)}" y1="${y.toFixed(1)}" x2="${tx.toFixed(1)}" y2="${ty.toFixed(1)}" stroke="${brightEdge}" stroke-width="1.4" opacity="0.34" stroke-linecap="round"/>`;
+    }
+
+    const starBodyClip = `<path d="${starPathInner}"${rotAttr}/>`;
+    const contactHtml = renderContactShadows(clipId, starBodyClip, occluders, idPrefix);
 
     return `
   <g id="piece-${piece.id}" class="balloon-piece balloon-piece-star">
-    <!-- Sombra vetorial leve de alto desempenho (zero overhead de filtro SVG) -->
-    <path d="${generateStarPath(x + 1.4, y + 2.8, starR + 1)}" fill="#090d16" opacity="0.14"/>
-    <!-- Válvula inferior de enchimento -->
-    <rect x="${(x - tabW / 2).toFixed(1)}" y="${tabY.toFixed(1)}" width="${tabW}" height="${tabH}" rx="1.5" fill="${darkEdge}" opacity="0.85"/>
-    <!-- Borda perimetral térmica da costura do foil -->
-    <path d="${starPathOuter}" fill="${darkEdge}" opacity="0.55"/>
-    <!-- Corpo estufado da estrela metalizada -->
-    <path d="${starPathInner}" fill="url(#${gradId})"/>
-    <!-- Vincos de pressão do foil -->
-    <g>${crimpLines}</g>
-    <!-- Brilho central especular estufado -->
-    <ellipse cx="${hx.toFixed(1)}" cy="${hy.toFixed(1)}" rx="${hrx.toFixed(1)}" ry="${hry.toFixed(1)}" fill="url(#${idPrefix}glare_soft)" opacity="0.85"/>
-    <!-- Reflexo estúdio -->
-    <circle cx="${(x - starR * 0.18).toFixed(1)}" cy="${(y - starR * 0.28).toFixed(1)}" r="${Math.max(2, starR * 0.07)}" fill="#ffffff" opacity="0.8"/>
+    <g${rotAttr}>
+      <rect x="${(x - tabW / 2).toFixed(1)}" y="${tabY.toFixed(1)}" width="${tabW}" height="${tabH}" rx="1.6" fill="${darkEdge}" opacity="0.86"/>
+      <path d="${starPathOuter}" fill="${darkEdge}" opacity="0.56"/>
+      <path d="${starPathInner}" fill="url(#${chromeGradId})"/>
+      <g>${ridgeLines}${crimpLines}</g>
+      <ellipse cx="${(x - starR * 0.14).toFixed(1)}" cy="${(y - starR * 0.16).toFixed(1)}" rx="${(starR * 0.38).toFixed(1)}" ry="${(starR * 0.26).toFixed(1)}" transform="rotate(-24 ${(x - starR * 0.14).toFixed(1)} ${(y - starR * 0.16).toFixed(1)})" fill="url(#${idPrefix}glare_chrome)" opacity="0.76"/>
+      <circle cx="${(x - starR * 0.18).toFixed(1)}" cy="${(y - starR * 0.28).toFixed(1)}" r="${Math.max(2, starR * 0.065).toFixed(1)}" fill="#ffffff" opacity="0.90"/>
+    </g>
+    ${contactHtml}
   </g>`;
   }
-  const rx = r * 0.96;
-  const ry = r * 1.04;
 
-  const gx = x - rx * 0.25;
-  const gy = y - ry * 0.27;
-  const gw = rx * 0.36;
-  const gh = ry * 0.24;
-  const dotX = x - rx * 0.20;
-  const dotY = y - ry * 0.37;
+  // --------------------------------------------------------------------------
+  // FORMATO 2: CORAÇÃO METALIZADO (MYLAR FOIL HEART 18")
+  // --------------------------------------------------------------------------
+  if (piece.shape === 'heart') {
+    const heartR = r;
+    const darkEdge = shadeLatexColor(baseHex, -0.34, 0.14);
+    const heartOuter = generateHeartPath(x, y, heartR + 2.0);
+    const heartInner = generateHeartPath(x, y, heartR);
+    const tabY = y + heartR * 0.90;
+    const tabW = Math.max(6, Math.round(heartR * 0.16));
+    const tabH = Math.max(6, Math.round(heartR * 0.18));
+
+    const heartClip = `<path d="${heartInner}"${rotAttr}/>`;
+    const contactHtml = renderContactShadows(clipId, heartClip, occluders, idPrefix);
+
+    return `
+  <g id="piece-${piece.id}" class="balloon-piece balloon-piece-heart">
+    <g${rotAttr}>
+      <rect x="${(x - tabW / 2).toFixed(1)}" y="${tabY.toFixed(1)}" width="${tabW}" height="${tabH}" rx="1.5" fill="${darkEdge}" opacity="0.88"/>
+      <path d="${heartOuter}" fill="${darkEdge}" opacity="0.58"/>
+      <path d="${heartInner}" fill="url(#${chromeGradId})"/>
+      <!-- Vinco central superior + leve sombreamento de dobra do foil -->
+      <path d="M ${x.toFixed(1)} ${(y - heartR * 0.42).toFixed(1)} Q ${(x - heartR * 0.04).toFixed(1)} ${(y - heartR * 0.18).toFixed(1)}, ${x.toFixed(1)} ${(y - heartR * 0.04).toFixed(1)}" fill="none" stroke="${darkEdge}" stroke-width="1.3" opacity="0.34" stroke-linecap="round"/>
+      <!-- Brilhos estufados nos dois lóbulos superiores -->
+      <ellipse cx="${(x - heartR * 0.42).toFixed(1)}" cy="${(y - heartR * 0.36).toFixed(1)}" rx="${(heartR * 0.30).toFixed(1)}" ry="${(heartR * 0.19).toFixed(1)}" transform="rotate(-26 ${(x - heartR * 0.42).toFixed(1)} ${(y - heartR * 0.36).toFixed(1)})" fill="url(#${idPrefix}glare_chrome)" opacity="0.86"/>
+      <ellipse cx="${(x + heartR * 0.40).toFixed(1)}" cy="${(y - heartR * 0.34).toFixed(1)}" rx="${(heartR * 0.22).toFixed(1)}" ry="${(heartR * 0.13).toFixed(1)}" transform="rotate(24 ${(x + heartR * 0.40).toFixed(1)} ${(y - heartR * 0.34).toFixed(1)})" fill="url(#${idPrefix}glare_soft)" opacity="0.55"/>
+      <!-- Rebote inferior direito metálico -->
+      <path d="M ${(x + heartR * 0.20).toFixed(1)} ${(y + heartR * 0.62).toFixed(1)} Q ${(x + heartR * 0.68).toFixed(1)} ${(y + heartR * 0.36).toFixed(1)}, ${(x + heartR * 0.78).toFixed(1)} ${(y - heartR * 0.02).toFixed(1)}" fill="none" stroke="#ffffff" stroke-width="${Math.max(1.4, heartR * 0.045).toFixed(1)}" stroke-linecap="round" opacity="0.30"/>
+      <circle cx="${(x - heartR * 0.48).toFixed(1)}" cy="${(y - heartR * 0.46).toFixed(1)}" r="${Math.max(2, heartR * 0.06).toFixed(1)}" fill="#ffffff" opacity="0.90"/>
+    </g>
+    ${contactHtml}
+  </g>`;
+  }
+
+  // --------------------------------------------------------------------------
+  // FORMATO 3: ESFERA 4D / ORBZ METÁLICA ESPELHADA
+  // --------------------------------------------------------------------------
+  if (piece.shape === 'orbz') {
+    const orbR = r * 0.99;
+    const darkEdge = shadeLatexColor(baseHex, -0.38, 0.16);
+    const orbClip = `<circle cx="${x}" cy="${y}" r="${orbR.toFixed(1)}"/>`;
+    const contactHtml = renderContactShadows(clipId, orbClip, occluders, idPrefix);
+    const softboxPath = generateSoftboxHighlightPath(x, y, orbR, orbR);
+
+    return `
+  <g id="piece-${piece.id}" class="balloon-piece balloon-piece-orbz">
+    <g${rotAttr}>
+      <circle cx="${x}" cy="${y}" r="${orbR.toFixed(1)}" fill="url(#${chromeGradId})" stroke="${darkEdge}" stroke-width="0.9" stroke-opacity="0.36"/>
+      <!-- Faixa espelhada de horizonte característica do balão 4D/Orbz -->
+      <circle cx="${x}" cy="${y}" r="${orbR.toFixed(1)}" fill="url(#${idPrefix}orbz_horizon)"/>
+      <!-- Costura vertical sutil 4D -->
+      <path d="M ${(x + orbR * 0.14).toFixed(1)} ${(y - orbR * 0.98).toFixed(1)} Q ${(x + orbR * 0.42).toFixed(1)} ${y.toFixed(1)}, ${(x + orbR * 0.14).toFixed(1)} ${(y + orbR * 0.98).toFixed(1)}" fill="none" stroke="${darkEdge}" stroke-width="0.9" opacity="0.24"/>
+      <path d="M ${(x + orbR * 0.16).toFixed(1)} ${(y - orbR * 0.97).toFixed(1)} Q ${(x + orbR * 0.44).toFixed(1)} ${y.toFixed(1)}, ${(x + orbR * 0.16).toFixed(1)} ${(y + orbR * 0.97).toFixed(1)}" fill="none" stroke="#ffffff" stroke-width="0.7" opacity="0.34"/>
+      <!-- Reflexo janela estúdio nítido -->
+      <path d="${softboxPath}" fill="url(#${idPrefix}glare_chrome)" opacity="0.92"/>
+      <ellipse cx="${(x + orbR * 0.34).toFixed(1)}" cy="${(y + orbR * 0.40).toFixed(1)}" rx="${(orbR * 0.24).toFixed(1)}" ry="${(orbR * 0.11).toFixed(1)}" transform="rotate(-34 ${(x + orbR * 0.34).toFixed(1)} ${(y + orbR * 0.40).toFixed(1)})" fill="#ffffff" opacity="0.38"/>
+    </g>
+    ${contactHtml}
+  </g>`;
+  }
+
+  // --------------------------------------------------------------------------
+  // FORMATO 4: BALÃO BUBBLE TRANSPARENTE (COM MINI BALÕES / CONFETES DA PALETA!)
+  // --------------------------------------------------------------------------
+  if (piece.shape === 'bubble') {
+    const bubR = r * 1.02;
+    const softboxPath = generateSoftboxHighlightPath(x, y, bubR * 0.95, bubR * 0.95);
+
+    // Interior com 6 mini balõezinhos preenchidos na parte central-inferior + confetes metálicos da paleta!
+    const miniSlots: ('A' | 'B' | 'C' | 'D')[] = ['A', 'B', 'C', 'D'];
+    const innerLayout = [
+      { dx: -0.32, dy: 0.26, mr: 0.28, sl: 0 },
+      { dx: 0.30, dy: 0.24, mr: 0.27, sl: 3 },
+      { dx: 0.0, dy: 0.36, mr: 0.30, sl: 2 },
+      { dx: -0.18, dy: -0.02, mr: 0.25, sl: 1 },
+      { dx: 0.20, dy: -0.04, mr: 0.24, sl: 0 },
+      { dx: 0.02, dy: 0.10, mr: 0.24, sl: 2 }
+    ];
+    let innerHtml = '';
+    for (const item of innerLayout) {
+      const sl = miniSlots[item.sl % miniSlots.length];
+      const fin: BalloonFinish = (palette.finishes && palette.finishes[sl]) || (sl === 'C' ? 'chrome' : 'satin');
+      const gId = fin === 'glitter' ? `${idPrefix}grad_crystal_${sl}` : `${idPrefix}grad_${fin}_${sl}`;
+      const mx = x + bubR * item.dx;
+      const my = y + bubR * item.dy;
+      const mr = bubR * item.mr;
+      innerHtml += `<circle cx="${mx.toFixed(1)}" cy="${my.toFixed(1)}" r="${mr.toFixed(1)}" fill="url(#${gId})" stroke="#0f172a" stroke-width="0.45" stroke-opacity="0.16" opacity="0.92"/>`;
+      innerHtml += `<ellipse cx="${(mx - mr * 0.28).toFixed(1)}" cy="${(my - mr * 0.28).toFixed(1)}" rx="${(mr * 0.28).toFixed(1)}" ry="${(mr * 0.17).toFixed(1)}" transform="rotate(-28 ${(mx - mr * 0.28).toFixed(1)} ${(my - mr * 0.28).toFixed(1)})" fill="#ffffff" opacity="0.52"/>`;
+    }
+
+    // Confetes metálicos leves aderidos à parede interna do Bubble
+    const confettiHex = palette.C || '#d4af37';
+    const confettiLight = shadeLatexColor(confettiHex, 0.34, 0);
+    const confettiCoords = [
+      [-0.54, -0.22, 2.8], [0.52, -0.20, 2.6], [-0.36, -0.48, 2.4],
+      [0.34, -0.50, 2.6], [0.02, -0.60, 2.2], [-0.60, 0.14, 2.5],
+      [0.58, 0.18, 2.6], [-0.14, -0.34, 2.2], [0.22, -0.28, 2.1]
+    ];
+    for (let i = 0; i < confettiCoords.length; i++) {
+      const [cxF, cyF, cr] = confettiCoords[i];
+      innerHtml += `<circle cx="${(x + bubR * cxF).toFixed(1)}" cy="${(y + bubR * cyF).toFixed(1)}" r="${cr}" fill="${i % 2 === 0 ? confettiHex : confettiLight}" opacity="0.88"/>`;
+    }
+
+    const neckHtml = `
+      <path d="M ${(x - 4.2).toFixed(1)} ${(y + bubR - 1).toFixed(1)} L ${(x + 4.2).toFixed(1)} ${(y + bubR - 1).toFixed(1)} L ${(x + 5.8).toFixed(1)} ${(y + bubR + 6.5).toFixed(1)} Q ${x.toFixed(1)} ${(y + bubR + 8.5).toFixed(1)}, ${(x - 5.8).toFixed(1)} ${(y + bubR + 6.5).toFixed(1)} Z" fill="#cbd5e1" stroke="#64748b" stroke-width="0.8" opacity="0.78"/>
+    `;
+
+    return `
+  <g id="piece-${piece.id}" class="balloon-piece balloon-piece-bubble">
+    <g${rotAttr}>
+      ${neckHtml}
+      <!-- Vidro traseiro sutil com contraste suave em fundos claros -->
+      <circle cx="${x}" cy="${y}" r="${bubR.toFixed(1)}" fill="#e2e8f0" fill-opacity="0.16"/>
+      <!-- Mini balões e confetes dentro do Bubble -->
+      <g opacity="0.94">${innerHtml}</g>
+      <!-- Película transparente Fresnel do Bubble -->
+      <circle cx="${x}" cy="${y}" r="${bubR.toFixed(1)}" fill="url(#${idPrefix}bubble_shell)" stroke="#94a3b8" stroke-width="1.35" stroke-opacity="0.78"/>
+      <!-- Aro interno de vidro sutil -->
+      <circle cx="${x}" cy="${y}" r="${(bubR - 2.2).toFixed(1)}" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-opacity="0.68"/>
+      <!-- Reflexo principal em arco de vidro -->
+      <path d="${softboxPath}" fill="url(#${idPrefix}glare_chrome)" opacity="0.95"/>
+      <!-- Reflexo secundário na borda oposta -->
+      <path d="M ${(x + bubR * 0.42).toFixed(1)} ${(y + bubR * 0.72).toFixed(1)} A ${(bubR * 0.84).toFixed(1)} ${(bubR * 0.84).toFixed(1)} 0 0 0 ${(x + bubR * 0.76).toFixed(1)} ${(y + bubR * 0.34).toFixed(1)}" fill="none" stroke="#ffffff" stroke-width="${Math.max(2.0, bubR * 0.055).toFixed(1)}" stroke-linecap="round" opacity="0.74"/>
+      <circle cx="${(x - bubR * 0.32).toFixed(1)}" cy="${(y - bubR * 0.56).toFixed(1)}" r="${Math.max(2.4, bubR * 0.068).toFixed(1)}" fill="#ffffff" opacity="0.96"/>
+    </g>
+  </g>`;
+  }
+
+  // --------------------------------------------------------------------------
+  // FORMATO 5: BALÃO DE LÁTEX ORGÂNICO (PADRÃO — OVOIDE REALISTA + SOMBRA DE CONTATO)
+  // --------------------------------------------------------------------------
+  // Micro-variação orgânica determinística para eliminar aparência de "bolas de gude idênticas"
+  let idHash = 0;
+  for (let i = 0; i < piece.id.length; i++) idHash = (idHash * 31 + piece.id.charCodeAt(i)) | 0;
+  const microAspect = (((idHash & 15) / 15) - 0.5) * 0.05; // -0.025 .. +0.025
+  const showKnot = Boolean(piece.showKnot || piece.stringTo);
+  const taper = piece.taper ?? (showKnot ? 0.16 : 0.075);
+
+  const rx = r * (0.955 + microAspect);
+  const ry = r * (1.035 - microAspect * 0.6);
+
+  const balloonPath = generateLatexBalloonPath(x, y, rx, ry, taper);
+  const softboxPath = generateSoftboxHighlightPath(x, y, rx, ry);
+
+  const gx = x - rx * 0.27;
+  const gy = y - ry * 0.30;
+  const gw = rx * 0.34;
+  const gh = ry * 0.21;
+  const dotX = x - rx * 0.24;
+  const dotY = y - ry * 0.44;
   const dotR = Math.max(1.2, r * 0.052);
 
   let interior = '';
@@ -557,12 +943,12 @@ export function renderBalloonPieceSvg(piece: BalloonPiece, palette: BalloonPalet
 
   if (effectiveFinish === 'glitter') {
     const glt = glitterColor || palette.C || '#d4af37';
-    const gltLight = adjustColorBrightness(glt, 0.45);
-    const gltDark = adjustColorBrightness(glt, -0.3);
-    const numSpecks = sizeInches >= 18 ? 32 : 18;
+    const gltLight = shadeLatexColor(glt, 0.36, 0);
+    const gltDark = shadeLatexColor(glt, -0.26, 0.10);
+    const numSpecks = sizeInches >= 18 ? 34 : 20;
     let specks = '';
 
-    let seed = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
+    let seed = Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453);
     const rnd = () => {
       seed = (seed * 9301 + 49297) % 233280;
       return seed / 233280;
@@ -570,23 +956,23 @@ export function renderBalloonPieceSvg(piece: BalloonPiece, palette: BalloonPalet
 
     for (let i = 0; i < numSpecks; i++) {
       const angle = rnd() * Math.PI * 2;
-      const dist = (0.12 + rnd() * 0.72) * (rx * 0.85);
+      const dist = (0.14 + rnd() * 0.70) * (rx * 0.82);
       const sx = x + Math.cos(angle) * dist;
-      const yBias = (rnd() > 0.28) ? (ry * 0.15 + rnd() * ry * 0.52) : (-ry * 0.32 + rnd() * ry * 0.5);
+      const yBias = rnd() > 0.26
+        ? (ry * 0.14 + rnd() * ry * 0.50)
+        : (-ry * 0.30 + rnd() * ry * 0.46);
       const sy = y + yBias;
 
-      const sr = 1.8 + rnd() * (r >= 40 ? 3.4 : 2.2);
-      const col = (i % 5 === 0) ? '#ffffff' : (i % 2 === 0 ? gltLight : (i % 3 === 0 ? gltDark : glt));
-      const op = 0.80 + rnd() * 0.20;
+      const sr = 1.6 + rnd() * (r >= 40 ? 3.2 : 2.1);
+      const col = i % 5 === 0 ? '#ffffff' : (i % 2 === 0 ? gltLight : (i % 3 === 0 ? gltDark : glt));
+      const op = 0.78 + rnd() * 0.22;
 
-      if (i % 4 === 0) {
-        specks += `<polygon points="${sx},${sy - sr * 1.8} ${sx + sr * 0.4},${sy - sr * 0.4} ${sx + sr * 1.8},${sy} ${sx + sr * 0.4},${sy + sr * 0.4} ${sx},${sy + sr * 1.8} ${sx - sr * 0.4},${sy + sr * 0.4} ${sx - sr * 1.8},${sy} ${sx - sr * 0.4},${sy - sr * 0.4}" fill="${col}" opacity="${op}"/>`;
+      if (i % 5 === 0) {
+        specks += `<polygon points="${sx.toFixed(1)},${(sy - sr * 1.7).toFixed(1)} ${(sx + sr * 0.38).toFixed(1)},${(sy - sr * 0.38).toFixed(1)} ${(sx + sr * 1.7).toFixed(1)},${sy.toFixed(1)} ${(sx + sr * 0.38).toFixed(1)},${(sy + sr * 0.38).toFixed(1)} ${sx.toFixed(1)},${(sy + sr * 1.7).toFixed(1)} ${(sx - sr * 0.38).toFixed(1)},${(sy + sr * 0.38).toFixed(1)} ${(sx - sr * 1.7).toFixed(1)},${sy.toFixed(1)} ${(sx - sr * 0.38).toFixed(1)},${(sy - sr * 0.38).toFixed(1)}" fill="${col}" opacity="${op.toFixed(2)}"/>`;
       } else {
-        specks += `<circle cx="${sx}" cy="${sy}" r="${sr}" fill="${col}" opacity="${op}"/>`;
-        specks += `<circle cx="${sx - sr * 0.28}" cy="${sy - sr * 0.28}" r="${sr * 0.38}" fill="#ffffff" opacity="${op * 0.85}"/>`;
+        specks += `<circle cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="${sr.toFixed(1)}" fill="${col}" opacity="${op.toFixed(2)}"/>`;
       }
     }
-
     interior = `<g>${specks}</g>`;
   }
 
@@ -594,27 +980,58 @@ export function renderBalloonPieceSvg(piece: BalloonPiece, palette: BalloonPalet
   const isMini = sizeInches === 5;
   const isMatte = !hasCover && effectiveFinish === 'matte';
   const isChrome = !hasCover && effectiveFinish === 'chrome';
-  const glareGrad = isChrome ? `url(#${idPrefix}glare_chrome)` : `url(#${idPrefix}glare_soft)`;
-  const rotAttr = piece.rotation ? ` transform="rotate(${piece.rotation} ${x} ${y})"` : '';
+  const rimStroke = shadeLatexColor(baseHex, -0.30, 0.10);
+
+  // Nó/gargalo de látex realista para balões flutuantes ou soltos
+  const knotHtml = showKnot
+    ? `
+      <path d="M ${(x - 2.4).toFixed(1)} ${(y + ry - 0.5).toFixed(1)} L ${(x + 2.4).toFixed(1)} ${(y + ry - 0.5).toFixed(1)} L ${(x + 4.4).toFixed(1)} ${(y + ry + 5.2).toFixed(1)} Q ${x.toFixed(1)} ${(y + ry + 6.8).toFixed(1)}, ${(x - 4.4).toFixed(1)} ${(y + ry + 5.2).toFixed(1)} Z" fill="${shadeLatexColor(baseHex, -0.18, 0.08)}" stroke="${rimStroke}" stroke-width="0.6" stroke-opacity="0.45"/>
+      <ellipse cx="${x.toFixed(1)}" cy="${(y + ry + 0.6).toFixed(1)}" rx="2.6" ry="1.1" fill="${rimStroke}" opacity="0.65"/>
+    `
+    : '';
+
+  const clipShapeSvg = `<path d="${balloonPath}"${rotAttr}/>`;
+  const contactHtml = renderContactShadows(clipId, clipShapeSvg, occluders, idPrefix);
+
+  // Brilho especular adaptado por material
+  let highlightHtml = '';
+  if (isChrome) {
+    highlightHtml = `
+      <path d="${softboxPath}" fill="url(#${idPrefix}glare_chrome)" opacity="0.90"/>
+      ${!isMini ? `<circle cx="${dotX.toFixed(1)}" cy="${dotY.toFixed(1)}" r="${(dotR * 1.15).toFixed(1)}" fill="#ffffff" opacity="0.94"/>` : ''}
+      <ellipse cx="${(x + rx * 0.28).toFixed(1)}" cy="${(y + ry * 0.34).toFixed(1)}" rx="${(rx * 0.24).toFixed(1)}" ry="${(ry * 0.10).toFixed(1)}" transform="rotate(-32 ${(x + rx * 0.28).toFixed(1)} ${(y + ry * 0.34).toFixed(1)})" fill="#ffffff" opacity="0.34"/>
+    `;
+  } else if (isCrystalOrGlitter) {
+    highlightHtml = `
+      <path d="${softboxPath}" fill="url(#${idPrefix}glare_chrome)" opacity="0.86"/>
+      ${!isMini ? `<circle cx="${dotX.toFixed(1)}" cy="${dotY.toFixed(1)}" r="${dotR.toFixed(1)}" fill="#ffffff" opacity="0.90"/>` : ''}
+    `;
+  } else if (isMatte) {
+    highlightHtml = `
+      <ellipse cx="${gx.toFixed(1)}" cy="${gy.toFixed(1)}" rx="${(gw * 1.18).toFixed(1)}" ry="${(gh * 1.24).toFixed(1)}" transform="rotate(-28 ${gx.toFixed(1)} ${gy.toFixed(1)})" fill="url(#${idPrefix}glare_soft)" opacity="0.28"/>
+    `;
+  } else {
+    // Satin: reflexo softbox curvo + brilho suave + rebote sutil inferior direito
+    highlightHtml = `
+      <path d="${softboxPath}" fill="url(#${idPrefix}glare_soft)" opacity="0.78"/>
+      ${!isMini ? `<circle cx="${dotX.toFixed(1)}" cy="${dotY.toFixed(1)}" r="${dotR.toFixed(1)}" fill="#ffffff" opacity="0.62"/>` : ''}
+      ${!isMini ? `<path d="M ${(x + rx * 0.26).toFixed(1)} ${(y + ry * 0.72).toFixed(1)} Q ${(x + rx * 0.66).toFixed(1)} ${(y + ry * 0.56).toFixed(1)}, ${(x + rx * 0.74).toFixed(1)} ${(y + ry * 0.18).toFixed(1)}" fill="none" stroke="#ffffff" stroke-width="${Math.max(1.0, r * 0.04).toFixed(1)}" stroke-linecap="round" opacity="0.18"/>` : ''}
+    `;
+  }
 
   return `
   <g id="piece-${piece.id}" class="balloon-piece">
-    <!-- Oclusão ambiental radial leve de alto desempenho (zero overhead de filtro SVG) -->
-    ${isCrystalOrGlitter
-      ? `<ellipse cx="${(x + 1.4).toFixed(1)}" cy="${(y + 2.8).toFixed(1)}" rx="${rx.toFixed(1)}" ry="${ry.toFixed(1)}" fill="#090d16" opacity="0.10"/>`
-      : `<ellipse cx="${(x + 2.0).toFixed(1)}" cy="${(y + 3.4).toFixed(1)}" rx="${(rx * 1.12).toFixed(1)}" ry="${(ry * 1.12).toFixed(1)}" fill="url(#${idPrefix}aoShadow)"/>`
-    }
-    ${hasCover
-      ? `<ellipse cx="${x}" cy="${y}" rx="${rx.toFixed(1)}" ry="${ry.toFixed(1)}"${rotAttr} fill="url(#${idPrefix}pat_cover_${effectiveSlot})"/>`
-      : `<ellipse cx="${x}" cy="${y}" rx="${rx.toFixed(1)}" ry="${ry.toFixed(1)}"${rotAttr} fill="url(#${gradId})"/>`
-    }
-    ${hasCover ? `<ellipse cx="${x}" cy="${y}" rx="${rx.toFixed(1)}" ry="${ry.toFixed(1)}"${rotAttr} fill="url(#${idPrefix}grad_satin_${effectiveSlot})" opacity="0.32"/>` : ''}
-    ${interior}
-    ${!isMatte ? `
-      <ellipse cx="${gx.toFixed(1)}" cy="${gy.toFixed(1)}" rx="${gw.toFixed(1)}" ry="${gh.toFixed(1)}" transform="rotate(-28 ${gx.toFixed(1)} ${gy.toFixed(1)})" fill="${glareGrad}"/>
-      ${!isMini ? `<circle cx="${dotX.toFixed(1)}" cy="${dotY.toFixed(1)}" r="${dotR.toFixed(1)}" fill="#ffffff" opacity="${isChrome ? 0.92 : (isCrystalOrGlitter ? 0.85 : 0.56)}"/>` : ''}
-      ${isChrome ? `<ellipse cx="${(x + rx * 0.26).toFixed(1)}" cy="${(y + ry * 0.28).toFixed(1)}" rx="${(rx * 0.24).toFixed(1)}" ry="${(ry * 0.13).toFixed(1)}" transform="rotate(32 ${(x + rx * 0.26).toFixed(1)} ${(y + ry * 0.28).toFixed(1)})" fill="#ffffff" opacity="0.28"/>` : ''}
-    ` : `<ellipse cx="${gx.toFixed(1)}" cy="${gy.toFixed(1)}" rx="${(gw * 1.05).toFixed(1)}" ry="${(gh * 1.05).toFixed(1)}" transform="rotate(-28 ${gx.toFixed(1)} ${gy.toFixed(1)})" fill="${glareGrad}" opacity="0.26"/>`}
+    <g${rotAttr}>
+      ${knotHtml}
+      ${hasCover
+        ? `<path d="${balloonPath}" fill="url(#${idPrefix}pat_cover_${effectiveSlot})" stroke="${rimStroke}" stroke-width="0.7" stroke-opacity="0.22"/>`
+        : `<path d="${balloonPath}" fill="url(#${gradId})" stroke="${rimStroke}" stroke-width="${isCrystalOrGlitter ? '0.9' : '0.75'}" stroke-opacity="${isLightColor(baseHex) ? '0.26' : '0.18'}"/>`
+      }
+      ${hasCover ? `<path d="${balloonPath}" fill="url(#${idPrefix}grad_satin_${effectiveSlot})" opacity="0.30"/>` : ''}
+      ${interior}
+      ${highlightHtml}
+    </g>
+    ${contactHtml}
   </g>`;
 }
 
@@ -632,6 +1049,12 @@ export function calculateArrangementStats(pieces: BalloonPiece[], palette?: Ball
     if (p.x + r > maxX) maxX = p.x + r;
     if (p.y - r < minY) minY = p.y - r;
     if (p.y + r > maxY) maxY = p.y + r;
+    if (p.stringTo) {
+      if (p.stringTo.x < minX) minX = p.stringTo.x;
+      if (p.stringTo.x > maxX) maxX = p.stringTo.x;
+      if (p.stringTo.y < minY) minY = p.stringTo.y;
+      if (p.stringTo.y > maxY) maxY = p.stringTo.y;
+    }
 
     const effFin: BalloonFinish = (p.slot && p.slot !== 'custom' && palette?.finishes && palette.finishes[p.slot])
       ? palette.finishes[p.slot]
@@ -655,10 +1078,10 @@ export function calculateArrangementStats(pieces: BalloonPiece[], palette?: Ball
   };
 }
 
-// Ordena balões por profundidade física 3D (respeitando coordenada z explícita e mantendo fallback automático para peças sem z)
+// Ordena balões por profundidade física 3D
 export function sortPiecesByDepth(pieces: BalloonPiece[]): BalloonPiece[] {
   const getEffectiveZ = (p: BalloonPiece): number => {
-    if (p.shape === 'star') return 100 + (p.z ?? 0);
+    if (p.shape === 'star' || p.shape === 'heart') return 100 + (p.z ?? 0);
     if (p.z !== undefined) return p.z;
     if (p.sizeInches === 5) return 45;
     if (p.sizeInches >= 18) return -15;
@@ -673,19 +1096,25 @@ export function sortPiecesByDepth(pieces: BalloonPiece[]): BalloonPiece[] {
   });
 }
 
-// Inverte o arranjo horizontalmente (espelhar L para esquerda/direita)
+// Inverte o arranjo horizontalmente (espelhar L, cascatas e buquês)
 export function mirrorArrangementHorizontal(pieces: BalloonPiece[]): BalloonPiece[] {
   if (pieces.length === 0) return [];
   let minX = Infinity, maxX = -Infinity;
   pieces.forEach((p) => {
-    if (p.x < minX) minX = p.x;
-    if (p.x > maxX) maxX = p.x;
+    const r = BALLOON_SIZE_RADIUS_MAP[p.sizeInches] || 28;
+    if (p.x - r < minX) minX = p.x - r;
+    if (p.x + r > maxX) maxX = p.x + r;
+    if (p.stringTo) {
+      if (p.stringTo.x < minX) minX = p.stringTo.x;
+      if (p.stringTo.x > maxX) maxX = p.stringTo.x;
+    }
   });
   const midX = (minX + maxX) / 2;
   return pieces.map((p) => ({
     ...p,
     x: Math.round(midX - (p.x - midX)),
-    ...(p.rotation ? { rotation: -p.rotation } : {})
+    ...(p.rotation ? { rotation: -p.rotation } : {}),
+    ...(p.stringTo ? { stringTo: { x: Math.round(midX - (p.stringTo.x - midX)), y: p.stringTo.y } } : {})
   }));
 }
 
@@ -702,13 +1131,11 @@ interface ColorMetaPiece {
   locked?: boolean;
 }
 
-// Helper: calcula luminância perceptual (0..255) para ordenação suave no Degradê
 function getHexLuminance(hex: string): number {
   const { r, g, b } = hexToRgb(hex || '#ffffff');
   return r * 0.299 + g * 0.587 + b * 0.114;
 }
 
-// Helper: limpa ilhas isoladas em Blocos e Degradê para nenhuma cor "pular" sozinha dentro de outra banda
 function cleanIsolatedIslands(structural: ColorMetaPiece[]): void {
   for (let pass = 0; pass < 2; pass++) {
     for (const m of structural) {
@@ -742,7 +1169,6 @@ function cleanIsolatedIslands(structural: ColorMetaPiece[]): void {
   }
 }
 
-// Helper: descobre a cor dominante dos balões grandes fisicamente encostados em uma roseta de 5"
 function getDominantNeighborSlot(
   ros: ColorMetaPiece[],
   structural: ColorMetaPiece[],
@@ -769,9 +1195,7 @@ function getDominantNeighborSlot(
   return best;
 }
 
-// Distribui as cores da paleta no arranjo seguindo a geometria real da curva,
-// sem cores pulando por cima de outras em Blocos/Degradê, com rosetas de 5" monocromáticas
-// e ritmo equilibrado em Mesclado (2 a 5 cores)
+// Distribui as cores da paleta no arranjo seguindo a geometria real da curva
 export function distributeColors(
   pieces: BalloonPiece[],
   mode: 'mesclado' | 'degrade' | 'blocos',
@@ -786,7 +1210,7 @@ export function distributeColors(
   const meta: ColorMetaPiece[] = pieces.map((p, idx) => ({
     origIdx: idx,
     piece: p,
-    slot: p.slot,
+    slot: activeSlots.includes(p.slot) ? p.slot : activeSlots[idx % activeSlots.length],
     r: BALLOON_SIZE_RADIUS_MAP[p.sizeInches] || 23,
     t: 0,
     sn: 0,
@@ -795,7 +1219,7 @@ export function distributeColors(
     rosetteIdx: -1
   }));
 
-  // 1. Detectar rosetas compactas de 5" (grupos conectados de 3–6 balões de 5" encostados em balão >= 9")
+  // 1. Detectar rosetas compactas de 5"
   const minis = meta.filter((m) => m.piece.sizeInches === 5);
   const visited = new Set<number>();
   let rosId = 0;
@@ -828,7 +1252,7 @@ export function distributeColors(
     }
   }
 
-  // 2. Reconstruir progressão curvilínea t ∈ [0, 1] acompanhando o formato do arranjo
+  // 2. Reconstruir progressão curvilínea t ∈ [0, 1]
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
   for (const m of meta) {
     if (m.piece.x < minX) minX = m.piece.x;
@@ -852,8 +1276,8 @@ export function distributeColors(
       m.sn = m.piece.x - midX;
     }
   } else {
-    const cx = minX + spanX * 0.58;
-    const cy = minY + spanY * 0.56;
+    const cx = minX + spanX * 0.54;
+    const cy = minY + spanY * 0.58;
     const angles = meta.map((m) => {
       let a = Math.atan2(m.piece.y - cy, m.piece.x - cx);
       if (a < Math.PI * 0.35) a += Math.PI * 2;
@@ -886,12 +1310,8 @@ export function distributeColors(
   }
   const rosettes = [...rosettesMap.values()].sort((a, b) => a[0].t - b[0].t);
 
-  // =========================================================================
-  // MODO 1: DEGRADÊ SUAVE (Ombré real do mais escuro ao mais claro, ZERO saltos!)
-  // =========================================================================
+  // MODO 1: DEGRADÊ SUAVE
   if (mode === 'degrade') {
-    // Se a paleta for informada, ordena automaticamente da cor mais escura/intensa para a mais clara
-    // (evitando saltos escuro -> claro -> escuro -> claro no meio do degradê!)
     const gradOrder: BalloonSlot[] = palette
       ? [...activeSlots].sort((sa, sb) => {
           const hexA = (palette as any)[sa] || '#ffffff';
@@ -900,17 +1320,14 @@ export function distributeColors(
         })
       : activeSlots;
 
-    // Fronteira limpa e contínua (micro-variação orgânica de 0.02 apenas na borda, nunca pulando no meio!)
     for (const b of structural) {
       const microOrganic = Math.sin(b.piece.x * 0.11 + b.piece.y * 0.13) * 0.018;
       const u = Math.max(0, Math.min(0.9999, b.t + microOrganic));
       b.slot = gradOrder[Math.min(gradOrder.length - 1, Math.floor(u * gradOrder.length))];
     }
 
-    // Remover qualquer balão isolado que tenha pulado para dentro de outra banda
     cleanIsolatedIslands(structural);
 
-    // Rosetas de 5" SEMPRE seguem exatamente a cor dominante dos balões grandes que as abraçam
     for (const ros of rosettes) {
       const avgT = ros.reduce((s, m) => s + m.t, 0) / ros.length;
       const fallback = gradOrder[Math.min(gradOrder.length - 1, Math.floor(Math.max(0, Math.min(0.9999, avgT)) * gradOrder.length))];
@@ -921,9 +1338,7 @@ export function distributeColors(
     return meta.map((m) => ({ ...m.piece, slot: m.slot }));
   }
 
-  // =========================================================================
-  // MODO 2: BLOCOS ORGÂNICOS (Color Blocking real, ZERO rosetas intrusas!)
-  // =========================================================================
+  // MODO 2: BLOCOS ORGÂNICOS
   if (mode === 'blocos') {
     const isLarge = meta.length >= 65;
     let seq: BalloonSlot[];
@@ -957,12 +1372,9 @@ export function distributeColors(
       b.slot = blockFor(b.t, b.sn, b.piece.z ?? 0);
     }
 
-    // Limpar eventuais balões soltos que tenham cruzado a linha do bloco
     cleanIsolatedIslands(structural);
 
     if (count >= 4) {
-      // Em Color Blocking de 4–5 cores, 'C' (cromo/acento) entra EXCLUSIVAMENTE nas COSTURAS entre blocos!
-      // Rosetas de 5" dentro de um bloco SEMPRE acompanham a cor do próprio bloco (ZERO manchas intrusas!).
       const cRosCenters: { cx: number; cy: number }[] = [];
       const maxCRosettes = isLarge ? 2 : 1;
 
@@ -977,7 +1389,6 @@ export function distributeColors(
       const cRosSet = new Set<number>();
       for (const ri of [...rosInfo].sort((a, b) => a.minSeamDist - b.minSeamDist)) {
         if (cRosSet.size >= maxCRosettes) break;
-        // Só vira roseta C se estiver REALMENTE na costura (<= 0.085 da divisória!)
         if (ri.minSeamDist > 0.085) continue;
         if (cRosCenters.some((c) => Math.hypot(c.cx - ri.cx, c.cy - ri.cy) < 115)) continue;
         cRosSet.add(ri.rIdx);
@@ -989,14 +1400,12 @@ export function distributeColors(
         if (cRosSet.has(ri.rIdx)) {
           rosSlot = 'C';
         } else {
-          // Acompanha fielmente a cor dominante dos vizinhos do bloco!
           const fallback = blockFor(ri.avgT, 0, 10);
           rosSlot = getDominantNeighborSlot(ri.ros, structural, fallback);
         }
         for (const m of ri.ros) m.slot = rosSlot;
       }
 
-      // Balões médios de destaque C ESTRITAMENTE nas costuras (|t - seamT| <= 0.055)
       const chosenC: ColorMetaPiece[] = [];
       for (const st of cuts) {
         let best: ColorMetaPiece | null = null;
@@ -1015,7 +1424,6 @@ export function distributeColors(
         }
       }
     } else {
-      // 2 ou 3 cores: cada roseta de 5" acompanha fielmente a cor do seu próprio bloco (ZERO cor intrusa!)
       for (const ros of rosettes) {
         const avgT = ros.reduce((s, m) => s + m.t, 0) / ros.length;
         const fallback = blockFor(avgT, 0, 10);
@@ -1027,9 +1435,7 @@ export function distributeColors(
     return meta.map((m) => ({ ...m.piece, slot: m.slot }));
   }
 
-  // =========================================================================
-  // MODO 3: MESCLADO ORGÂNICO (Ritmo consistente por duplas + rosetas contrastantes limpas)
-  // =========================================================================
+  // MODO 3: MESCLADO ORGÂNICO
   const isChromeSlot = (s: BalloonSlot): boolean =>
     Boolean(palette?.finishes && (palette.finishes as any)[s] === 'chrome');
 
@@ -1040,10 +1446,14 @@ export function distributeColors(
     : ['A', 'B', 'D', 'E'];
   const accentSlot: BalloonSlot | null = count >= 4 ? 'C' : null;
 
-  // Evitar colocar balão gigante 18" em cromo quando houver cores não-cromo disponíveis
   const bigCandidates = bodySlots.filter((s) => !isChromeSlot(s));
   const bigPool = bigCandidates.length > 0 ? bigCandidates : bodySlots;
   bigs.forEach((b, idx) => {
+    if (b.piece.shape === 'heart' || b.piece.shape === 'star' || b.piece.shape === 'orbz') {
+      b.slot = accentSlot ?? activeSlots[activeSlots.length - 1];
+      b.locked = true;
+      return;
+    }
     b.slot = bigPool[idx % bigPool.length];
     b.locked = true;
   });
@@ -1103,7 +1513,6 @@ export function distributeColors(
   const getTouching = (target: ColorMetaPiece, list: ColorMetaPiece[], factor: number = 1.05): ColorMetaPiece[] =>
     list.filter((o) => o.origIdx !== target.origIdx && Math.hypot(o.piece.x - target.piece.x, o.piece.y - target.piece.y) < (target.r + o.r) * factor);
 
-  // Moldura contrastante nos 16"/18" (apenas quando temos >= 3 cores de corpo, para não criar anel de 5 iguais em 2 cores!)
   if (bodySlots.length >= 3) {
     for (const big of bigs) {
       for (const q of getTouching(big, quads, 1.04).filter((x) => !x.locked && (x.piece.z ?? 0) >= -8)) {
@@ -1116,7 +1525,6 @@ export function distributeColors(
     }
   }
 
-  // Anti-mancha pesada (2 passagens)
   const clumpLimit = count === 2 ? 4 : 3;
   for (let pass = 0; pass < 2; pass++) {
     for (const q of quads) {
@@ -1137,7 +1545,6 @@ export function distributeColors(
     }
   }
 
-  // Rosetas de 5" monocromáticas com forte peso nos vizinhos fisicamente encostados
   const rosetteMeta = rosettes.map((ros, idx) => {
     const cx = ros.reduce((s, m) => s + m.piece.x, 0) / ros.length;
     const cy = ros.reduce((s, m) => s + m.piece.y, 0) / ros.length;
@@ -1188,7 +1595,6 @@ export function distributeColors(
     for (const m of rm.ros) m.slot = chosenSlot;
   });
 
-  // Balões médios de acento C triangulados e BEM afastados das rosetas C (>= 78px!)
   if (accentSlot) {
     const accentPieces: ColorMetaPiece[] = [];
     const targetAccentTs = meta.length < 60 ? [0.22, 0.54, 0.85] : [0.16, 0.40, 0.62, 0.85];
@@ -1222,13 +1628,12 @@ export function distributeColors(
   return meta.map((m) => ({ ...m.piece, slot: m.slot }));
 }
 
-// Variação orgânica com semente nova mantendo a integridade do modelo
 export function variateArrangement(pieces: BalloonPiece[]): BalloonPiece[] {
   if (pieces.length === 0) return [];
   const slots: BalloonSlot[] = ['A', 'B', 'C', 'D'];
   return pieces.map((p) => {
     let slot = p.slot;
-    if (Math.random() < 0.38) {
+    if (Math.random() < 0.35 && (!p.shape || p.shape === 'round')) {
       slot = slots[Math.floor(Math.random() * slots.length)];
     }
     const jx = Math.round((Math.random() - 0.5) * 6);
@@ -1242,7 +1647,6 @@ export function variateArrangement(pieces: BalloonPiece[]): BalloonPiece[] {
   });
 }
 
-// Ajusta a densidade do volume do arranjo (Enxuto / Padrão / Super Cheio)
 export function applyVolumeLevel(
   templatePieces: BalloonPiece[],
   volume: 'enxuto' | 'padrao' | 'cheio'
@@ -1250,19 +1654,21 @@ export function applyVolumeLevel(
   if (volume === 'padrao') return JSON.parse(JSON.stringify(templatePieces));
 
   if (volume === 'enxuto') {
-    return templatePieces.filter((_, idx) => idx % 4 !== 3);
+    return templatePieces.filter((p, idx) => (p.shape && p.shape !== 'round') || idx % 4 !== 3);
   }
 
-  // 'cheio'
   const extra: BalloonPiece[] = [];
   const baseId = Date.now();
   for (let i = 0; i < templatePieces.length; i += 3) {
     const p = templatePieces[i];
+    if (p.shape && p.shape !== 'round') continue;
     extra.push({
       id: `vol-${baseId}-${i}`,
-      x: p.x + Math.round(Math.sin(i) * 16),
-      y: p.y + Math.round(Math.cos(i) * 16),
-      sizeInches: p.sizeInches === 18 ? 10 : 5,
+      x: p.x + Math.round(Math.sin(i) * 14),
+      y: p.y + Math.round(Math.cos(i) * 14),
+      z: (p.z ?? 10) + 12,
+      sizeInches: p.sizeInches >= 16 ? 9 : 5,
+      shape: 'round',
       slot: p.slot,
       finish: p.finish,
       source: 'model'
@@ -1271,7 +1677,7 @@ export function applyVolumeLevel(
   return [...templatePieces, ...extra];
 }
 
-// Renderiza o SVG completo da montagem recortado com precisão
+// Renderiza o SVG completo da montagem recortado com precisão, fitilhos e sombras de contato 3D
 export function renderArrangementSvg(
   pieces: BalloonPiece[],
   palette: BalloonPaletteConfig,
@@ -1290,10 +1696,18 @@ export function renderArrangementSvg(
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const p of pieces) {
     const r = BALLOON_SIZE_RADIUS_MAP[p.sizeInches] || 28;
-    if (p.x - r < minX) minX = p.x - r;
-    if (p.x + r > maxX) maxX = p.x + r;
-    if (p.y - r < minY) minY = p.y - r;
-    if (p.y + r > maxY) maxY = p.y + r;
+    const rxPad = r * 1.08;
+    const ryPad = r * 1.14;
+    if (p.x - rxPad < minX) minX = p.x - rxPad;
+    if (p.x + rxPad > maxX) maxX = p.x + rxPad;
+    if (p.y - ryPad < minY) minY = p.y - ryPad;
+    if (p.y + ryPad > maxY) maxY = p.y + ryPad;
+    if (p.stringTo) {
+      if (p.stringTo.x < minX) minX = p.stringTo.x;
+      if (p.stringTo.x > maxX) maxX = p.stringTo.x;
+      if (p.stringTo.y < minY) minY = p.stringTo.y;
+      if (p.stringTo.y > maxY) maxY = p.stringTo.y;
+    }
   }
 
   const pad = options.pad ?? 20;
@@ -1303,26 +1717,30 @@ export function renderArrangementSvg(
   const bh = Math.ceil(maxY - minY + pad * 2);
   const viewBox = `${bx} ${by} ${bw} ${bh}`;
 
-  const idPrefix = options.idPrefix || "";
+  const idPrefix = options.idPrefix || '';
   const defs = generateStudioDefs(palette, idPrefix);
   let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" width="${bw}" height="${bh}">
     <defs>${defs}</defs>
   `;
 
   if (options.hasFloorShadow === true) {
-    const floorY = maxY + 6;
-    svg += `<ellipse cx="${(minX + maxX) / 2}" cy="${floorY}" rx="${(maxX - minX) * 0.40}" ry="12" fill="url(#${idPrefix}floorShadowGrad)"/>`;
+    const floorY = maxY + 4;
+    svg += `<ellipse cx="${((minX + maxX) / 2).toFixed(1)}" cy="${floorY.toFixed(1)}" rx="${((maxX - minX) * 0.38).toFixed(1)}" ry="10" fill="url(#${idPrefix}floorShadowGrad)"/>`;
   }
 
-  // Ordena por profundidade física automática (maiores atrás, pontos de luz 5" na frente)
+  // Fitilhos curvos atrás dos balões flutuantes
+  svg += renderBalloonStringsLayer(pieces, palette);
+
+  // Ordenação 3D + sombras de contato reais recortadas dentro de cada balão
   const sortedPieces = sortPiecesByDepth(pieces);
+  const occludersMap = computeBalloonOccluders(sortedPieces);
   for (const p of sortedPieces) {
-    svg += renderBalloonPieceSvg(p, palette, idPrefix);
+    svg += renderBalloonPieceSvg(p, palette, idPrefix, occludersMap.get(p.id));
   }
 
   svg += `</svg>`;
 
-  const stats = calculateArrangementStats(pieces);
+  const stats = calculateArrangementStats(pieces, palette);
 
   return {
     svg,
@@ -1337,757 +1755,8 @@ export function arrangementSvgToDataUrl(svg: string): string {
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
 
-// ----------------------------------------------------------------------
-// OS 10 MODELOS REALISTAS PRÉ-CRIADOS BASEADOS EM ARRANJOS POPULARES
-// ----------------------------------------------------------------------
+// ============================================================================
+// OS 14 MODELOS REALISTAS E POPULARES DO ESTÚDIO DE BALÕES
+// ============================================================================
 
-export const BALLOON_STUDIO_TEMPLATES: BalloonModelTemplate[] = [
-  {
-    id: "modelo-arco-l-luxo",
-    name: "Arco Orgânico em L (Romano / Retangular)",
-    description: "Coluna volumosa apoiada no piso, quina superior esquerda cheia e braço horizontal afinado, com cores equilibradas por duplas e ouro cromo em 12–15%.",
-    palette: {"A":"#c97a8e","B":"#f7dbe1","C":"#d4af37","D":"#fdfbf7","names":{"A":"Rosa Quartzo","B":"Blush Suave","C":"Ouro Nobre","D":"Off-White Pérola","E":"Pérola"},"finishes":{"A":"satin","B":"satin","C":"chrome","D":"matte","E":"satin"}},
-    defaultWidthCm: 212,
-    defaultHeightCm: 228,
-    pieces: [
-      { id: "q94", x: 331, y: 124, z: -16, sizeInches: 7, slot: "D", finish: "satin", rotation: -15 },
-      { id: "q19", x: 80, y: 373, z: -13, sizeInches: 12, slot: "D", finish: "satin", rotation: 2 },
-      { id: "q37", x: 76, y: 231, z: -13, sizeInches: 12, slot: "A", finish: "satin", rotation: 2 },
-      { id: "q43", x: 78, y: 185, z: -13, sizeInches: 12, slot: "D", finish: "satin", rotation: 3 },
-      { id: "q1", x: 138, y: 465, z: -13, sizeInches: 12, slot: "A", finish: "satin", rotation: -9 },
-      { id: "q25", x: 83, y: 324, z: -11, sizeInches: 12, slot: "B", finish: "satin", rotation: 2 },
-      { id: "q75", x: 251, y: 107, z: -11, sizeInches: 7, slot: "D", finish: "satin", rotation: -14 },
-      { id: "big102", x: 120, y: 118, z: -9, sizeInches: 16, slot: "D", finish: "satin", rotation: -5 },
-      { id: "q67", x: 210, y: 147, z: -9, sizeInches: 9, slot: "A", finish: "satin", rotation: 15 },
-      { id: "big100", x: 14, y: 466, z: -7, sizeInches: 18, slot: "A", finish: "satin", rotation: -2 },
-      { id: "big101", x: 5, y: 201, z: -7, sizeInches: 18, slot: "B", finish: "satin", rotation: -3 },
-      { id: "q23", x: 17, y: 348, z: -7, sizeInches: 12, slot: "A", finish: "satin", rotation: -24 },
-      { id: "q31", x: 82, y: 276, z: -7, sizeInches: 12, slot: "A", finish: "satin" },
-      { id: "q13", x: 81, y: 419, z: -6, sizeInches: 12, slot: "D", finish: "satin", rotation: 1 },
-      { id: "q82", x: 279, y: 105, z: -4, sizeInches: 7, slot: "B", finish: "satin", rotation: -14 },
-      { id: "q73", x: 245, y: 150, z: -4, sizeInches: 9, slot: "D", finish: "satin", rotation: 15 },
-      { id: "q65", x: 189, y: 98, z: -3, sizeInches: 9, slot: "D", finish: "satin", rotation: -12 },
-      { id: "q80", x: 276, y: 150, z: -3, sizeInches: 7, slot: "B", finish: "satin", rotation: 16 },
-      { id: "q71", x: 224, y: 98, z: -3, sizeInches: 9, slot: "A", finish: "satin", rotation: -12 },
-      { id: "q55", x: 132, y: 165, z: -3, sizeInches: 12, slot: "A", finish: "satin", rotation: 14 },
-      { id: "q29", x: 21, y: 301, z: -1, sizeInches: 12, slot: "B", finish: "satin", rotation: -27 },
-      { id: "q88", x: 305, y: 152, z: 0, sizeInches: 7, slot: "D", finish: "satin", rotation: 17 },
-      { id: "q98", x: 353, y: 124, z: 0, sizeInches: 7, slot: "A", finish: "satin", rotation: -13 },
-      { id: "q90", x: 314, y: 110, z: 1, sizeInches: 7, slot: "A", finish: "satin", rotation: -13 },
-      { id: "q96", x: 339, y: 153, z: 2, sizeInches: 5, slot: "B", finish: "satin", rotation: 17 },
-      { id: "q35", x: 14, y: 257, z: 3, sizeInches: 12, slot: "A", finish: "satin", rotation: -27 },
-      { id: "q17", x: 14, y: 397, z: 3, sizeInches: 12, slot: "B", finish: "satin", rotation: -25 },
-      { id: "q61", x: 178, y: 152, z: 4, sizeInches: 9, slot: "D", finish: "satin", rotation: 15 },
-      { id: "q53", x: 89, y: 99, z: 6, sizeInches: 9, slot: "A", finish: "satin", rotation: -14 },
-      { id: "q77", x: 262, y: 115, z: 6, sizeInches: 5, slot: "A", finish: "satin", rotation: -11 },
-      { id: "q85", x: 294, y: 119, z: 6, sizeInches: 5, slot: "D", finish: "satin", rotation: -12 },
-      { id: "q93", x: 330, y: 126, z: 8, sizeInches: 5, slot: "A", finish: "satin", rotation: -9 },
-      { id: "q4", x: 106, y: 457, z: 10, sizeInches: 10, slot: "B", finish: "satin", rotation: -10 },
-      { id: "q92", x: 324, y: 143, z: 11, sizeInches: 5, slot: "B", finish: "satin", rotation: 19 },
-      { id: "q89", x: 310, y: 130, z: 11, sizeInches: 5, slot: "B", finish: "satin", rotation: -6 },
-      { id: "q44", x: 30, y: 157, z: 12, sizeInches: 10, slot: "A", finish: "satin", rotation: -22 },
-      { id: "q59", x: 157, y: 103, z: 12, sizeInches: 9, slot: "A", finish: "satin", rotation: -13 },
-      { id: "q97", x: 343, y: 140, z: 13, sizeInches: 5, slot: "D", finish: "satin", rotation: -6 },
-      { id: "q57", x: 125, y: 91, z: 13, sizeInches: 9, slot: "B", finish: "satin", rotation: -17 },
-      { id: "q62", x: 179, y: 122, z: 14, sizeInches: 7, slot: "B", finish: "satin", rotation: -10 },
-      { id: "q46", x: 49, y: 125, z: 14, sizeInches: 10, slot: "C", finish: "satin", rotation: 9 },
-      { id: "q70", x: 227, y: 133, z: 14, sizeInches: 7, slot: "B", finish: "satin", rotation: 15 },
-      { id: "q81", x: 278, y: 118, z: 15, sizeInches: 5, slot: "A", finish: "satin", rotation: -12 },
-      { id: "q74", x: 243, y: 111, z: 16, sizeInches: 7, slot: "C", finish: "satin", rotation: -10 },
-      { id: "q68", x: 207, y: 113, z: 16, sizeInches: 7, slot: "A", finish: "satin", rotation: -8 },
-      { id: "q64", x: 199, y: 136, z: 17, sizeInches: 7, slot: "B", finish: "satin", rotation: 15 },
-      { id: "q40", x: 68, y: 206, z: 17, sizeInches: 10, slot: "A", finish: "satin", rotation: 3 },
-      { id: "m109", x: 52, y: 314, z: 17, sizeInches: 5, slot: "C", finish: "satin", rotation: 4 },
-      { id: "q84", x: 290, y: 138, z: 18, sizeInches: 7, slot: "A", finish: "satin", rotation: 18 },
-      { id: "q8", x: 56, y: 486, z: 18, sizeInches: 10, slot: "B", finish: "satin", rotation: 21 },
-      { id: "q2", x: 128, y: 486, z: 18, sizeInches: 10, slot: "A", finish: "satin", rotation: 20 },
-      { id: "q10", x: 69, y: 449, z: 18, sizeInches: 10, slot: "B", finish: "satin", rotation: 2 },
-      { id: "q22", x: 70, y: 350, z: 19, sizeInches: 10, slot: "B", finish: "satin", rotation: 3 },
-      { id: "q76", x: 260, y: 135, z: 19, sizeInches: 7, slot: "D", finish: "satin", rotation: 17 },
-      { id: "q14", x: 45, y: 419, z: 19, sizeInches: 10, slot: "C", finish: "satin", rotation: -25 },
-      { id: "m119", x: 131, y: 133, z: 20, sizeInches: 5, slot: "C", finish: "satin", rotation: -3 },
-      { id: "q16", x: 65, y: 390, z: 20, sizeInches: 10, slot: "D", finish: "satin", rotation: 2 },
-      { id: "q28", x: 67, y: 304, z: 20, sizeInches: 10, slot: "D", finish: "satin", rotation: 3 },
-      { id: "m107", x: 38, y: 302, z: 21, sizeInches: 5, slot: "C", finish: "satin", rotation: 2 },
-      { id: "q50", x: 83, y: 126, z: 21, sizeInches: 9, slot: "A", finish: "satin", rotation: -13 },
-      { id: "q38", x: 40, y: 231, z: 21, sizeInches: 10, slot: "C", finish: "satin", rotation: -22 },
-      { id: "q26", x: 41, y: 330, z: 21, sizeInches: 10, slot: "D", finish: "satin", rotation: -24 },
-      { id: "q20", x: 37, y: 369, z: 21, sizeInches: 10, slot: "B", finish: "satin", rotation: -23 },
-      { id: "q49", x: 70, y: 160, z: 22, sizeInches: 12, slot: "B", finish: "satin", rotation: 12 },
-      { id: "m114", x: 61, y: 180, z: 22, sizeInches: 5, slot: "D", finish: "satin" },
-      { id: "q34", x: 70, y: 246, z: 22, sizeInches: 10, slot: "B", finish: "satin", rotation: 2 },
-      { id: "q58", x: 152, y: 137, z: 22, sizeInches: 10, slot: "B", finish: "satin", rotation: 16 },
-      { id: "q32", x: 44, y: 275, z: 24, sizeInches: 10, slot: "D", finish: "satin", rotation: -25 },
-      { id: "m112", x: 47, y: 168, z: 25, sizeInches: 5, slot: "D", finish: "satin", rotation: 6 },
-      { id: "q52", x: 109, y: 149, z: 25, sizeInches: 10, slot: "A", finish: "satin", rotation: 16 },
-      { id: "m117", x: 144, y: 121, z: 26, sizeInches: 5, slot: "C", finish: "satin", rotation: 8 },
-      { id: "m105", x: 50, y: 437, z: 26, sizeInches: 5, slot: "A", finish: "satin", rotation: -7 },
-      { id: "q56", x: 123, y: 119, z: 30, sizeInches: 9, slot: "B", finish: "satin", rotation: -12 },
-      { id: "m103", x: 66, y: 430, z: 32, sizeInches: 5, slot: "A", finish: "satin", rotation: 1 },
-      { id: "m110", x: 41, y: 317, z: 33, sizeInches: 5, slot: "C", finish: "satin", rotation: 6 },
-      { id: "q5", x: 90, y: 481, z: 33, sizeInches: 12, slot: "D", finish: "satin", rotation: 17 },
-      { id: "q41", x: 39, y: 190, z: 34, sizeInches: 12, slot: "D", finish: "satin", rotation: -25 },
-      { id: "m108", x: 53, y: 303, z: 35, sizeInches: 5, slot: "C", finish: "satin", rotation: 5 },
-      { id: "q11", x: 37, y: 452, z: 36, sizeInches: 12, slot: "D", finish: "satin", rotation: -27 },
-      { id: "m115", x: 50, y: 183, z: 38, sizeInches: 5, slot: "D", finish: "satin", rotation: 6 },
-      { id: "m120", x: 130, y: 122, z: 39, sizeInches: 5, slot: "C", finish: "satin", rotation: 5 },
-      { id: "m113", x: 61, y: 169, z: 40, sizeInches: 5, slot: "D", finish: "satin" },
-      { id: "m118", x: 143, y: 134, z: 42, sizeInches: 5, slot: "C", finish: "satin", rotation: -12 },
-      { id: "m106", x: 52, y: 427, z: 45, sizeInches: 5, slot: "A", finish: "satin", rotation: -10 },
-      { id: "m104", x: 61, y: 442, z: 48, sizeInches: 5, slot: "A", finish: "satin", rotation: -7 },
-      { id: "m111", x: 45, y: 309, z: 52, sizeInches: 5, slot: "C", finish: "satin", rotation: 2 },
-      { id: "m116", x: 54, y: 175, z: 57, sizeInches: 5, slot: "D", finish: "satin", rotation: -3 }
-    ]
-  },
-  {
-    id: "modelo-cascata-romana",
-    name: "Cascata Romana em S",
-    description: "Cascata orgânica em S com quartetos reais descendo do topo esquerdo até base volumosa apoiada no piso, com rosetas monocromáticas de 5\" e ouro velho.",
-    palette: {"A":"#4d6b2c","B":"#85512b","C":"#c59a3f","D":"#f7eed7","names":{"A":"Verde Oliva","B":"Caramelo","C":"Ouro Velho","D":"Areia Nude","E":"Branco Neve"},"finishes":{"A":"matte","B":"matte","C":"chrome","D":"satin","E":"satin"}},
-    defaultWidthCm: 107,
-    defaultHeightCm: 216,
-    pieces: [
-      { id: "q23", x: 159, y: 182, z: -15, sizeInches: 9, slot: "B", finish: "satin", rotation: -4 },
-      { id: "q27", x: 107, y: 230, z: -13, sizeInches: 12, slot: "D", finish: "satin", rotation: -23 },
-      { id: "q39", x: 64, y: 306, z: -13, sizeInches: 12, slot: "A", finish: "satin", rotation: -23 },
-      { id: "q67", x: 176, y: 456, z: -12, sizeInches: 12, slot: "A", finish: "satin", rotation: -11 },
-      { id: "q3", x: 62, y: 109, z: -10, sizeInches: 7, slot: "A", finish: "satin", rotation: -12 },
-      { id: "big69", x: 133, y: 303, z: -9, sizeInches: 16, slot: "A", finish: "satin", rotation: 2 },
-      { id: "q45", x: 44, y: 361, z: -8, sizeInches: 12, slot: "B", finish: "satin", rotation: -25 },
-      { id: "big70", x: 72, y: 466, z: -7, sizeInches: 18, slot: "B", finish: "satin", rotation: 4 },
-      { id: "q25", x: 166, y: 213, z: -7, sizeInches: 9, slot: "B", finish: "satin", rotation: 2 },
-      { id: "q51", x: 41, y: 419, z: -4, sizeInches: 12, slot: "A", finish: "satin", rotation: 26 },
-      { id: "q11", x: 95, y: 111, z: -4, sizeInches: 7, slot: "B", finish: "satin", rotation: -12 },
-      { id: "q9", x: 74, y: 153, z: -3, sizeInches: 9, slot: "A", finish: "satin", rotation: 17 },
-      { id: "q43", x: 118, y: 357, z: -1, sizeInches: 12, slot: "D", finish: "satin", rotation: 4 },
-      { id: "q21", x: 101, y: 188, z: 0, sizeInches: 12, slot: "B", finish: "satin", rotation: 26 },
-      { id: "q13", x: 125, y: 118, z: 4, sizeInches: 9, slot: "B", finish: "satin", rotation: -6 },
-      { id: "q33", x: 79, y: 260, z: 5, sizeInches: 12, slot: "D", finish: "satin", rotation: -22 },
-      { id: "q19", x: 150, y: 156, z: 6, sizeInches: 9, slot: "D", finish: "satin", rotation: -3 },
-      { id: "q66", x: 195, y: 485, z: 6, sizeInches: 10, slot: "C", finish: "satin", rotation: 17 },
-      { id: "q49", x: 94, y: 385, z: 6, sizeInches: 9, slot: "B", finish: "satin", rotation: 1 },
-      { id: "q1", x: 48, y: 136, z: 6, sizeInches: 7, slot: "B", finish: "satin", rotation: 17 },
-      { id: "q6", x: 77, y: 116, z: 7, sizeInches: 5, slot: "B", finish: "satin", rotation: -11 },
-      { id: "q55", x: 109, y: 418, z: 8, sizeInches: 9, slot: "A", finish: "satin", rotation: -3 },
-      { id: "q16", x: 120, y: 144, z: 10, sizeInches: 7, slot: "A", finish: "satin", rotation: -2 },
-      { id: "q2", x: 58, y: 117, z: 11, sizeInches: 5, slot: "A", finish: "satin", rotation: -7 },
-      { id: "q12", x: 98, y: 153, z: 14, sizeInches: 7, slot: "D", finish: "satin", rotation: 21 },
-      { id: "q31", x: 152, y: 263, z: 14, sizeInches: 12, slot: "D", finish: "satin", rotation: 6 },
-      { id: "q22", x: 154, y: 190, z: 15, sizeInches: 9, slot: "D", finish: "satin", rotation: 3 },
-      { id: "q28", x: 150, y: 226, z: 16, sizeInches: 9, slot: "B", finish: "satin", rotation: 7 },
-      { id: "q10", x: 98, y: 127, z: 16, sizeInches: 7, slot: "D", finish: "satin", rotation: -8 },
-      { id: "q54", x: 75, y: 421, z: 16, sizeInches: 10, slot: "A", finish: "satin", rotation: -27 },
-      { id: "q42", x: 59, y: 333, z: 18, sizeInches: 10, slot: "A", finish: "satin", rotation: -22 },
-      { id: "m73", x: 129, y: 194, z: 18, sizeInches: 5, slot: "D", finish: "satin", rotation: -10 },
-      { id: "q40", x: 94, y: 331, z: 19, sizeInches: 10, slot: "B", finish: "satin", rotation: 7 },
-      { id: "q48", x: 57, y: 389, z: 19, sizeInches: 10, slot: "D", finish: "satin", rotation: -26 },
-      { id: "q36", x: 84, y: 297, z: 19, sizeInches: 10, slot: "D", finish: "satin", rotation: -22 },
-      { id: "m77", x: 97, y: 306, z: 20, sizeInches: 5, slot: "A", finish: "satin", rotation: 10 },
-      { id: "q5", x: 73, y: 134, z: 20, sizeInches: 7, slot: "D", finish: "satin", rotation: 19 },
-      { id: "q64", x: 139, y: 452, z: 21, sizeInches: 10, slot: "B", finish: "satin", rotation: -7 },
-      { id: "q63", x: 157, y: 480, z: 21, sizeInches: 12, slot: "D", finish: "satin", rotation: 17 },
-      { id: "q30", x: 118, y: 241, z: 22, sizeInches: 10, slot: "B", finish: "satin", rotation: -19 },
-      { id: "q24", x: 125, y: 207, z: 22, sizeInches: 10, slot: "A", finish: "satin", rotation: -25 },
-      { id: "q60", x: 115, y: 483, z: 23, sizeInches: 10, slot: "A", finish: "satin", rotation: 20 },
-      { id: "m75", x: 92, y: 323, z: 23, sizeInches: 5, slot: "A", finish: "satin", rotation: -3 },
-      { id: "q46", x: 79, y: 362, z: 24, sizeInches: 10, slot: "C", finish: "satin", rotation: 4 },
-      { id: "m71", x: 142, y: 183, z: 24, sizeInches: 5, slot: "D", finish: "satin", rotation: 11 },
-      { id: "q58", x: 105, y: 445, z: 24, sizeInches: 10, slot: "D", finish: "satin" },
-      { id: "q34", x: 113, y: 274, z: 25, sizeInches: 10, slot: "C", finish: "satin", rotation: 9 },
-      { id: "m82", x: 88, y: 448, z: 26, sizeInches: 5, slot: "C", finish: "satin", rotation: 10 },
-      { id: "q18", x: 126, y: 169, z: 26, sizeInches: 10, slot: "C", finish: "satin", rotation: 27 },
-      { id: "q52", x: 91, y: 402, z: 29, sizeInches: 9, slot: "B", finish: "satin", rotation: 4 },
-      { id: "m80", x: 86, y: 431, z: 32, sizeInches: 5, slot: "C", finish: "satin", rotation: 9 },
-      { id: "q37", x: 119, y: 311, z: 34, sizeInches: 12, slot: "B", finish: "satin", rotation: 4 },
-      { id: "m78", x: 105, y: 315, z: 36, sizeInches: 5, slot: "A", finish: "satin", rotation: 5 },
-      { id: "q57", x: 73, y: 458, z: 37, sizeInches: 12, slot: "D", finish: "satin", rotation: 23 },
-      { id: "m74", x: 127, y: 183, z: 37, sizeInches: 5, slot: "D", finish: "satin", rotation: 7 },
-      { id: "m76", x: 87, y: 309, z: 38, sizeInches: 5, slot: "A", finish: "satin", rotation: -8 },
-      { id: "m72", x: 140, y: 196, z: 40, sizeInches: 5, slot: "D", finish: "satin", rotation: 8 },
-      { id: "m83", x: 78, y: 444, z: 45, sizeInches: 5, slot: "C", finish: "satin", rotation: -4 },
-      { id: "m81", x: 95, y: 440, z: 48, sizeInches: 5, slot: "C", finish: "satin", rotation: -2 },
-      { id: "m79", x: 96, y: 314, z: 55, sizeInches: 5, slot: "A", finish: "satin", rotation: 8 }
-    ]
-  },
-  {
-    id: "modelo-demi-arco",
-    name: "Arco Desconstruído Painel Redondo",
-    description: "Quartetos encaixados a 45° no painel redondo Ø 1,50 m, cachos monocromáticos de 5\" nos bolsões reais e mesclado consistente por duplas do chão até a ponta.",
-    palette: {"A":"#f8b4d9","B":"#d8b4fe","C":"#93c5fd","D":"#fef08a","names":{"A":"Rosa Doce","B":"Lilás Lavanda","C":"Azul Céu","D":"Amarelo Candy","E":"Branco Neve"},"finishes":{"A":"matte","B":"matte","C":"satin","D":"matte","E":"satin"}},
-    defaultWidthCm: 197,
-    defaultHeightCm: 225,
-    pieces: [
-      { id: "q57", x: 168, y: 118, z: -16, sizeInches: 9, slot: "B", finish: "satin", rotation: -17 },
-      { id: "q13", x: 77, y: 412, z: -13, sizeInches: 12, slot: "D", finish: "satin" },
-      { id: "q31", x: 62, y: 273, z: -13, sizeInches: 12, slot: "D", finish: "satin", rotation: 3 },
-      { id: "q43", x: 95, y: 203, z: -13, sizeInches: 12, slot: "A", finish: "satin", rotation: 8 },
-      { id: "q1", x: 143, y: 468, z: -13, sizeInches: 12, slot: "A", finish: "satin", rotation: -9 },
-      { id: "q19", x: 70, y: 367, z: -13, sizeInches: 12, slot: "B", finish: "satin", rotation: 2 },
-      { id: "q49", x: 135, y: 182, z: -13, sizeInches: 12, slot: "B", finish: "satin", rotation: 11 },
-      { id: "q25", x: 68, y: 320, z: -12, sizeInches: 12, slot: "B", finish: "satin" },
-      { id: "q94", x: 332, y: 231, z: -11, sizeInches: 7, slot: "A", finish: "satin", rotation: -8 },
-      { id: "big98", x: 122, y: 114, z: -9, sizeInches: 16, slot: "D", finish: "satin", rotation: 3 },
-      { id: "q75", x: 280, y: 148, z: -9, sizeInches: 7, slot: "B", finish: "satin", rotation: -9 },
-      { id: "q95", x: 310, y: 232, z: -7, sizeInches: 5, slot: "D", finish: "satin", rotation: 21 },
-      { id: "big96", x: 16, y: 457, z: -7, sizeInches: 18, slot: "A", finish: "satin", rotation: -4 },
-      { id: "big97", x: 39, y: 220, z: -7, sizeInches: 18, slot: "B", finish: "satin", rotation: -3 },
-      { id: "q47", x: 75, y: 138, z: -5, sizeInches: 12, slot: "B", finish: "satin", rotation: -17 },
-      { id: "q29", x: 0, y: 300, z: -5, sizeInches: 12, slot: "D", finish: "satin", rotation: -27 },
-      { id: "q90", x: 333, y: 203, z: -4, sizeInches: 7, slot: "A", finish: "satin", rotation: -5 },
-      { id: "q67", x: 233, y: 169, z: -3, sizeInches: 9, slot: "A", finish: "satin", rotation: 18 },
-      { id: "q65", x: 231, y: 116, z: -3, sizeInches: 9, slot: "D", finish: "satin", rotation: -11 },
-      { id: "q23", x: 6, y: 349, z: -2, sizeInches: 12, slot: "B", finish: "satin", rotation: -26 },
-      { id: "q73", x: 260, y: 182, z: -1, sizeInches: 7, slot: "D", finish: "satin", rotation: 19 },
-      { id: "q82", x: 313, y: 171, z: 3, sizeInches: 7, slot: "B", finish: "satin", rotation: -8 },
-      { id: "q80", x: 280, y: 201, z: 3, sizeInches: 7, slot: "B", finish: "satin", rotation: 21 },
-      { id: "q17", x: 9, y: 398, z: 4, sizeInches: 12, slot: "B", finish: "satin", rotation: -27 },
-      { id: "q88", x: 303, y: 219, z: 4, sizeInches: 5, slot: "A", finish: "satin", rotation: 24 },
-      { id: "q77", x: 290, y: 164, z: 5, sizeInches: 5, slot: "A", finish: "satin", rotation: -7 },
-      { id: "q85", x: 315, y: 192, z: 6, sizeInches: 5, slot: "D", finish: "satin", rotation: -3 },
-      { id: "q59", x: 190, y: 111, z: 7, sizeInches: 9, slot: "A", finish: "satin", rotation: -12 },
-      { id: "q55", x: 176, y: 170, z: 7, sizeInches: 12, slot: "D", finish: "satin", rotation: 13 },
-      { id: "q74", x: 271, y: 160, z: 7, sizeInches: 5, slot: "A", finish: "satin", rotation: -1 },
-      { id: "q81", x: 296, y: 183, z: 8, sizeInches: 5, slot: "A", finish: "satin", rotation: -5 },
-      { id: "q92", x: 318, y: 232, z: 9, sizeInches: 5, slot: "B", finish: "satin", rotation: 27 },
-      { id: "q93", x: 334, y: 223, z: 9, sizeInches: 5, slot: "A", finish: "satin", rotation: -4 },
-      { id: "q35", x: 1, y: 249, z: 10, sizeInches: 12, slot: "A", finish: "satin", rotation: -23 },
-      { id: "q37", x: 83, y: 240, z: 10, sizeInches: 12, slot: "D", finish: "satin", rotation: 5 },
-      { id: "q41", x: 39, y: 170, z: 10, sizeInches: 12, slot: "A", finish: "satin", rotation: -21 },
-      { id: "q89", x: 318, y: 212, z: 11, sizeInches: 5, slot: "B", finish: "satin", rotation: -4 },
-      { id: "q4", x: 114, y: 455, z: 12, sizeInches: 10, slot: "B", finish: "satin", rotation: -8 },
-      { id: "q64", x: 213, y: 154, z: 13, sizeInches: 7, slot: "B", finish: "satin", rotation: 20 },
-      { id: "q68", x: 237, y: 141, z: 14, sizeInches: 7, slot: "A", finish: "satin", rotation: -6 },
-      { id: "q11", x: 52, y: 481, z: 15, sizeInches: 12, slot: "D", finish: "satin", rotation: 24 },
-      { id: "q71", x: 268, y: 137, z: 15, sizeInches: 9, slot: "C", finish: "satin", rotation: -8 },
-      { id: "q62", x: 212, y: 128, z: 16, sizeInches: 7, slot: "B", finish: "satin", rotation: -10 },
-      { id: "q56", x: 162, y: 131, z: 17, sizeInches: 9, slot: "B", finish: "satin", rotation: -13 },
-      { id: "q10", x: 76, y: 431, z: 17, sizeInches: 10, slot: "C", finish: "satin" },
-      { id: "q50", x: 105, y: 148, z: 17, sizeInches: 9, slot: "B", finish: "satin", rotation: -15 },
-      { id: "q58", x: 190, y: 140, z: 17, sizeInches: 7, slot: "A", finish: "satin", rotation: 16 },
-      { id: "m114", x: 171, y: 145, z: 18, sizeInches: 5, slot: "C", finish: "satin", rotation: -1 },
-      { id: "q28", x: 53, y: 298, z: 18, sizeInches: 10, slot: "B", finish: "satin", rotation: 2 },
-      { id: "q70", x: 253, y: 163, z: 19, sizeInches: 7, slot: "B", finish: "satin", rotation: 21 },
-      { id: "q16", x: 62, y: 392, z: 19, sizeInches: 10, slot: "D", finish: "satin", rotation: 1 },
-      { id: "q76", x: 279, y: 178, z: 19, sizeInches: 7, slot: "D", finish: "satin", rotation: 22 },
-      { id: "q22", x: 57, y: 344, z: 19, sizeInches: 10, slot: "A", finish: "satin", rotation: 3 },
-      { id: "q2", x: 133, y: 486, z: 20, sizeInches: 10, slot: "A", finish: "satin", rotation: 21 },
-      { id: "q46", x: 109, y: 182, z: 20, sizeInches: 10, slot: "C", finish: "satin", rotation: 12 },
-      { id: "q52", x: 139, y: 160, z: 20, sizeInches: 10, slot: "A", finish: "satin", rotation: 14 },
-      { id: "q84", x: 301, y: 201, z: 20, sizeInches: 7, slot: "D", finish: "satin", rotation: 24 },
-      { id: "q26", x: 27, y: 322, z: 21, sizeInches: 10, slot: "D", finish: "satin", rotation: -24 },
-      { id: "m105", x: 38, y: 307, z: 22, sizeInches: 5, slot: "C", finish: "satin", rotation: -8 },
-      { id: "q14", x: 41, y: 420, z: 22, sizeInches: 10, slot: "D", finish: "satin", rotation: -26 },
-      { id: "q20", x: 32, y: 371, z: 22, sizeInches: 10, slot: "D", finish: "satin", rotation: -25 },
-      { id: "q39", x: 18, y: 211, z: 22, sizeInches: 9, slot: "C", finish: "satin", rotation: -25 },
-      { id: "m101", x: 58, y: 435, z: 23, sizeInches: 5, slot: "A", finish: "satin", rotation: 9 },
-      { id: "m110", x: 68, y: 183, z: 23, sizeInches: 5, slot: "D", finish: "satin", rotation: -8 },
-      { id: "q32", x: 21, y: 282, z: 23, sizeInches: 10, slot: "A", finish: "satin", rotation: -24 },
-      { id: "m112", x: 188, y: 143, z: 24, sizeInches: 5, slot: "C", finish: "satin", rotation: -10 },
-      { id: "q34", x: 51, y: 260, z: 25, sizeInches: 10, slot: "D", finish: "satin", rotation: 6 },
-      { id: "m103", x: 25, y: 295, z: 25, sizeInches: 5, slot: "C", finish: "satin", rotation: 12 },
-      { id: "q8", x: 61, y: 454, z: 25, sizeInches: 10, slot: "B", finish: "satin", rotation: 22 },
-      { id: "q40", x: 77, y: 203, z: 25, sizeInches: 10, slot: "D", finish: "satin", rotation: 9 },
-      { id: "q44", x: 75, y: 166, z: 26, sizeInches: 10, slot: "A", finish: "satin", rotation: -19 },
-      { id: "q53", x: 134, y: 130, z: 27, sizeInches: 9, slot: "A", finish: "satin", rotation: -15 },
-      { id: "m99", x: 42, y: 440, z: 29, sizeInches: 5, slot: "A", finish: "satin", rotation: -12 },
-      { id: "m108", x: 85, y: 187, z: 29, sizeInches: 5, slot: "D", finish: "satin", rotation: -6 },
-      { id: "q5", x: 94, y: 481, z: 31, sizeInches: 12, slot: "D", finish: "satin", rotation: 18 },
-      { id: "q38", x: 49, y: 225, z: 34, sizeInches: 10, slot: "A", finish: "satin", rotation: -20 },
-      { id: "m115", x: 176, y: 135, z: 37, sizeInches: 5, slot: "C", finish: "satin" },
-      { id: "m106", x: 27, y: 310, z: 38, sizeInches: 5, slot: "C", finish: "satin", rotation: 3 },
-      { id: "m104", x: 40, y: 296, z: 39, sizeInches: 5, slot: "C", finish: "satin", rotation: -10 },
-      { id: "m113", x: 179, y: 152, z: 40, sizeInches: 5, slot: "C", finish: "satin", rotation: 12 },
-      { id: "m102", x: 56, y: 445, z: 42, sizeInches: 5, slot: "A", finish: "satin" },
-      { id: "m111", x: 76, y: 176, z: 42, sizeInches: 5, slot: "D", finish: "satin", rotation: -2 },
-      { id: "m100", x: 49, y: 429, z: 45, sizeInches: 5, slot: "A", finish: "satin", rotation: -6 },
-      { id: "m109", x: 74, y: 193, z: 45, sizeInches: 5, slot: "D", finish: "satin", rotation: -10 },
-      { id: "m107", x: 31, y: 302, z: 56, sizeInches: 5, slot: "C", finish: "satin", rotation: -2 }
-    ]
-  },
-  {
-    id: "modelo-guirlanda-suspensa",
-    name: "Guirlanda Orgânica de Topo",
-    description: "Guirlanda volumosa assimétrica com pontas afinadas, 3 cachos monocromáticos de 5\" nos vales reais e ritmo cromático uniforme de ponta a ponta.",
-    palette: {"A":"#52796f","B":"#84a98c","C":"#d4af37","D":"#fdfbf7","names":{"A":"Verde Eucalipto","B":"Sálvia Suave","C":"Ouro Nobre","D":"Off-White Pérola","E":"Branco Neve"},"finishes":{"A":"matte","B":"matte","C":"chrome","D":"satin","E":"satin"}},
-    defaultWidthCm: 207,
-    defaultHeightCm: 96,
-    pieces: [
-      { id: "q55", x: 362, y: 192, z: -16, sizeInches: 7, slot: "B", finish: "satin", rotation: -12 },
-      { id: "q14", x: 82, y: 184, z: -13, sizeInches: 12, slot: "A", finish: "satin", rotation: 11 },
-      { id: "q26", x: 166, y: 156, z: -13, sizeInches: 12, slot: "D", finish: "satin", rotation: 14 },
-      { id: "q32", x: 211, y: 156, z: -13, sizeInches: 12, slot: "A", finish: "satin", rotation: 16 },
-      { id: "q20", x: 122, y: 167, z: -11, sizeInches: 12, slot: "D", finish: "satin", rotation: 12 },
-      { id: "big58", x: 259, y: 142, z: -9, sizeInches: 16, slot: "B", finish: "satin", rotation: -1 },
-      { id: "q10", x: 22, y: 162, z: -9, sizeInches: 7, slot: "B", finish: "satin", rotation: -21 },
-      { id: "q3", x: -3, y: 198, z: -8, sizeInches: 7, slot: "A", finish: "satin", rotation: -21 },
-      { id: "q30", x: 189, y: 91, z: -7, sizeInches: 12, slot: "B", finish: "satin", rotation: -12 },
-      { id: "big57", x: 126, y: 91, z: -7, sizeInches: 18, slot: "A", finish: "satin", rotation: 2 },
-      { id: "q48", x: 339, y: 140, z: -6, sizeInches: 9, slot: "B", finish: "satin", rotation: -7 },
-      { id: "q8", x: 46, y: 200, z: -5, sizeInches: 9, slot: "A", finish: "satin", rotation: 9 },
-      { id: "q50", x: 332, y: 193, z: -4, sizeInches: 9, slot: "B", finish: "satin", rotation: 21 },
-      { id: "q18", x: 73, y: 114, z: -3, sizeInches: 12, slot: "D", finish: "satin", rotation: -15 },
-      { id: "q12", x: 41, y: 140, z: -1, sizeInches: 9, slot: "B", finish: "satin", rotation: -18 },
-      { id: "q44", x: 292, y: 183, z: 1, sizeInches: 12, slot: "D", finish: "satin", rotation: 18 },
-      { id: "q54", x: 365, y: 178, z: 1, sizeInches: 5, slot: "A", finish: "satin", rotation: -7 },
-      { id: "q56", x: 358, y: 196, z: 3, sizeInches: 5, slot: "D", finish: "satin", rotation: 19 },
-      { id: "q42", x: 289, y: 105, z: 6, sizeInches: 12, slot: "D", finish: "satin", rotation: -9 },
-      { id: "q1", x: 24, y: 217, z: 7, sizeInches: 7, slot: "B", finish: "satin", rotation: 9 },
-      { id: "q2", x: 9, y: 202, z: 9, sizeInches: 5, slot: "A", finish: "satin", rotation: -18 },
-      { id: "q6", x: 7, y: 176, z: 10, sizeInches: 9, slot: "B", finish: "satin", rotation: -18 },
-      { id: "q51", x: 354, y: 161, z: 10, sizeInches: 7, slot: "B", finish: "satin", rotation: -7 },
-      { id: "q36", x: 236, y: 95, z: 12, sizeInches: 12, slot: "A", finish: "satin", rotation: -11 },
-      { id: "q9", x: 35, y: 166, z: 14, sizeInches: 7, slot: "A", finish: "satin", rotation: -17 },
-      { id: "q38", x: 247, y: 172, z: 17, sizeInches: 12, slot: "D", finish: "satin", rotation: 17 },
-      { id: "q23", x: 144, y: 148, z: 17, sizeInches: 10, slot: "B", finish: "satin", rotation: 15 },
-      { id: "m70", x: 269, y: 173, z: 18, sizeInches: 5, slot: "C", finish: "satin", rotation: -2 },
-      { id: "q45", x: 316, y: 132, z: 18, sizeInches: 10, slot: "A", finish: "satin", rotation: -6 },
-      { id: "q5", x: 30, y: 193, z: 18, sizeInches: 7, slot: "D", finish: "satin", rotation: 11 },
-      { id: "q29", x: 187, y: 144, z: 18, sizeInches: 10, slot: "D", finish: "satin", rotation: 15 },
-      { id: "q21", x: 102, y: 132, z: 18, sizeInches: 10, slot: "B", finish: "satin", rotation: -14 },
-      { id: "q27", x: 166, y: 115, z: 19, sizeInches: 10, slot: "B", finish: "satin", rotation: -9 },
-      { id: "m61", x: 96, y: 150, z: 19, sizeInches: 5, slot: "B", finish: "satin", rotation: 9 },
-      { id: "q53", x: 352, y: 186, z: 19, sizeInches: 7, slot: "C", finish: "satin", rotation: 23 },
-      { id: "q11", x: 61, y: 181, z: 20, sizeInches: 10, slot: "D", finish: "satin", rotation: 10 },
-      { id: "q17", x: 98, y: 166, z: 21, sizeInches: 10, slot: "C", finish: "satin", rotation: 14 },
-      { id: "q47", x: 324, y: 168, z: 22, sizeInches: 10, slot: "D", finish: "satin", rotation: 20 },
-      { id: "m65", x: 177, y: 122, z: 23, sizeInches: 5, slot: "D", finish: "satin", rotation: 1 },
-      { id: "q15", x: 65, y: 145, z: 24, sizeInches: 10, slot: "D", finish: "satin", rotation: -14 },
-      { id: "m68", x: 277, y: 158, z: 24, sizeInches: 5, slot: "C", finish: "satin", rotation: -9 },
-      { id: "q33", x: 201, y: 112, z: 24, sizeInches: 10, slot: "C", finish: "satin", rotation: -10 },
-      { id: "m59", x: 80, y: 144, z: 25, sizeInches: 5, slot: "B", finish: "satin", rotation: -3 },
-      { id: "q35", x: 226, y: 139, z: 25, sizeInches: 10, slot: "A", finish: "satin", rotation: 17 },
-      { id: "m63", x: 194, y: 127, z: 26, sizeInches: 5, slot: "D", finish: "satin", rotation: 4 },
-      { id: "q41", x: 284, y: 150, z: 28, sizeInches: 10, slot: "A", finish: "satin", rotation: 21 },
-      { id: "q39", x: 258, y: 123, z: 29, sizeInches: 10, slot: "D", finish: "satin", rotation: -7 },
-      { id: "m71", x: 263, y: 164, z: 37, sizeInches: 5, slot: "C", finish: "satin", rotation: 3 },
-      { id: "q24", x: 134, y: 120, z: 37, sizeInches: 12, slot: "D", finish: "satin", rotation: -14 },
-      { id: "m62", x: 88, y: 157, z: 38, sizeInches: 5, slot: "B", finish: "satin", rotation: 8 },
-      { id: "m66", x: 186, y: 115, z: 39, sizeInches: 5, slot: "D", finish: "satin", rotation: -11 },
-      { id: "m69", x: 280, y: 171, z: 40, sizeInches: 5, slot: "C", finish: "satin", rotation: -1 },
-      { id: "m64", x: 180, y: 132, z: 40, sizeInches: 5, slot: "D", finish: "satin", rotation: 9 },
-      { id: "m60", x: 92, y: 140, z: 41, sizeInches: 5, slot: "B", finish: "satin", rotation: -1 },
-      { id: "m67", x: 185, y: 123, z: 57, sizeInches: 5, slot: "D", finish: "satin", rotation: -1 }
-    ]
-  },
-  {
-    id: "modelo-cluster-chao",
-    name: "Cluster Orgânico de Chão",
-    description: "Arranjo orgânico de chão volumoso e assimétrico apoiado no piso, com quartetos reais, balões focais de 16\"/18\" e rosetas de 5\" nas frestas.",
-    palette: {"A":"#c2410c","B":"#fed7aa","C":"#eab308","D":"#fdfbf7","names":{"A":"Terracota","B":"Areia Macaron","C":"Mostarda Cromo","D":"Off-White","E":"Caramelo"},"finishes":{"A":"matte","B":"matte","C":"chrome","D":"matte","E":"satin"}},
-    defaultWidthCm: 188,
-    defaultHeightCm: 95,
-    pieces: [
-      { id: "q35", x: 300, y: 455, z: -15, sizeInches: 9, slot: "D", finish: "satin", rotation: -10 },
-      { id: "big62", x: 255, y: 436, z: -9, sizeInches: 16, slot: "D", finish: "satin", rotation: -4 },
-      { id: "big60", x: 85, y: 429, z: -7, sizeInches: 18, slot: "A", finish: "satin", rotation: -1 },
-      { id: "big61", x: 191, y: 420, z: -7, sizeInches: 18, slot: "B", finish: "satin", rotation: 3 },
-      { id: "q39", x: 325, y: 466, z: -7, sizeInches: 7, slot: "B", finish: "satin", rotation: -13 },
-      { id: "q42", x: 338, y: 491, z: -5, sizeInches: 7, slot: "B", finish: "satin", rotation: -14 },
-      { id: "q1", x: 22, y: 480, z: -5, sizeInches: 12, slot: "A", finish: "satin", rotation: 13 },
-      { id: "q51", x: 190, y: 354, z: -3, sizeInches: 12, slot: "D", finish: "satin", rotation: 3 },
-      { id: "q46", x: 97, y: 378, z: 1, sizeInches: 9, slot: "B", finish: "satin", rotation: 2 },
-      { id: "q34", x: 295, y: 491, z: 6, sizeInches: 7, slot: "A", finish: "satin", rotation: 19 },
-      { id: "q41", x: 331, y: 477, z: 9, sizeInches: 5, slot: "A", finish: "satin", rotation: -10 },
-      { id: "q50", x: 153, y: 353, z: 10, sizeInches: 9, slot: "B", finish: "satin", rotation: 6 },
-      { id: "q38", x: 309, y: 468, z: 12, sizeInches: 7, slot: "C", finish: "satin", rotation: -9 },
-      { id: "q32", x: 286, y: 454, z: 13, sizeInches: 9, slot: "B", finish: "satin", rotation: -10 },
-      { id: "q5", x: 52, y: 461, z: 13, sizeInches: 9, slot: "B", finish: "satin", rotation: -15 },
-      { id: "q55", x: 221, y: 378, z: 15, sizeInches: 10, slot: "C", finish: "satin", rotation: -8 },
-      { id: "q16", x: 169, y: 485, z: 16, sizeInches: 10, slot: "D", finish: "satin", rotation: 15 },
-      { id: "q10", x: 114, y: 485, z: 17, sizeInches: 10, slot: "C", finish: "satin", rotation: 15 },
-      { id: "q58", x: 131, y: 422, z: 19, sizeInches: 7, slot: "D", finish: "satin", rotation: 6 },
-      { id: "q59", x: 154, y: 409, z: 20, sizeInches: 9, slot: "A", finish: "satin", rotation: -1 },
-      { id: "q40", x: 321, y: 491, z: 20, sizeInches: 7, slot: "D", finish: "satin", rotation: 18 },
-      { id: "q22", x: 205, y: 485, z: 22, sizeInches: 10, slot: "A", finish: "satin", rotation: 17 },
-      { id: "q4", x: 77, y: 485, z: 22, sizeInches: 10, slot: "D", finish: "satin", rotation: 13 },
-      { id: "q2", x: 45, y: 487, z: 22, sizeInches: 9, slot: "A", finish: "satin", rotation: -11 },
-      { id: "q28", x: 242, y: 485, z: 23, sizeInches: 10, slot: "B", finish: "satin", rotation: 17 },
-      { id: "q44", x: 127, y: 384, z: 23, sizeInches: 12, slot: "D", finish: "satin", rotation: 7 },
-      { id: "q52", x: 245, y: 403, z: 23, sizeInches: 10, slot: "B", finish: "satin", rotation: -7 },
-      { id: "q20", x: 179, y: 459, z: 27, sizeInches: 10, slot: "D", finish: "satin", rotation: -10 },
-      { id: "q54", x: 218, y: 407, z: 28, sizeInches: 7, slot: "A", finish: "satin", rotation: -6 },
-      { id: "q14", x: 143, y: 476, z: 29, sizeInches: 10, slot: "A", finish: "satin", rotation: -11 },
-      { id: "q8", x: 81, y: 460, z: 29, sizeInches: 10, slot: "B", finish: "satin", rotation: -13 },
-      { id: "q45", x: 93, y: 396, z: 30, sizeInches: 10, slot: "D", finish: "satin", rotation: 8 },
-      { id: "m65", x: 124, y: 469, z: 30, sizeInches: 5, slot: "D", finish: "satin", rotation: -5 },
-      { id: "m74", x: 240, y: 465, z: 30, sizeInches: 5, slot: "C", finish: "satin", rotation: 11 },
-      { id: "m69", x: 165, y: 397, z: 30, sizeInches: 5, slot: "B", finish: "satin", rotation: -10 },
-      { id: "q11", x: 115, y: 450, z: 34, sizeInches: 12, slot: "B", finish: "satin", rotation: -14 },
-      { id: "q31", x: 283, y: 480, z: 34, sizeInches: 12, slot: "A", finish: "satin", rotation: 17 },
-      { id: "m67", x: 181, y: 406, z: 34, sizeInches: 5, slot: "B", finish: "satin", rotation: -8 },
-      { id: "q29", x: 252, y: 449, z: 34, sizeInches: 12, slot: "A", finish: "satin", rotation: -11 },
-      { id: "q48", x: 175, y: 376, z: 34, sizeInches: 12, slot: "A", finish: "satin", rotation: 8 },
-      { id: "m63", x: 139, y: 460, z: 36, sizeInches: 5, slot: "D", finish: "satin", rotation: 11 },
-      { id: "m72", x: 255, y: 474, z: 36, sizeInches: 5, slot: "C", finish: "satin", rotation: -10 },
-      { id: "q23", x: 209, y: 444, z: 39, sizeInches: 12, slot: "A", finish: "satin", rotation: -11 },
-      { id: "q56", x: 156, y: 432, z: 40, sizeInches: 10, slot: "A", finish: "satin", rotation: 4 },
-      { id: "m70", x: 175, y: 392, z: 47, sizeInches: 5, slot: "B", finish: "satin", rotation: 2 },
-      { id: "m68", x: 167, y: 408, z: 48, sizeInches: 5, slot: "B", finish: "satin", rotation: 11 },
-      { id: "m66", x: 124, y: 458, z: 49, sizeInches: 5, slot: "D", finish: "satin", rotation: 8 },
-      { id: "m75", x: 249, y: 460, z: 49, sizeInches: 5, slot: "C", finish: "satin", rotation: 4 },
-      { id: "m64", x: 135, y: 472, z: 52, sizeInches: 5, slot: "D", finish: "satin", rotation: 11 },
-      { id: "m73", x: 242, y: 476, z: 52, sizeInches: 5, slot: "C", finish: "satin", rotation: -7 },
-      { id: "m71", x: 173, y: 401, z: 65, sizeInches: 5, slot: "B", finish: "satin", rotation: 10 }
-    ]
-  },
-  {
-    id: "modelo-totem-coluna",
-    name: "Totem Orgânico / Coluna Moderna",
-    description: "Coluna vertical orgânica com base firme no chão, leve movimento em S e topo afinado, ideal para lateral de mesas e entradas.",
-    palette: {"A":"#18181b","B":"#71717a","C":"#d4af37","D":"#fdfbf7","names":{"A":"Preto Noite","B":"Cinza Grafite","C":"Ouro Nobre","D":"Branco Pérola","E":"Prata Espelho"},"finishes":{"A":"matte","B":"matte","C":"chrome","D":"satin","E":"chrome"}},
-    defaultWidthCm: 91,
-    defaultHeightCm: 219,
-    pieces: [
-      { id: "q7", x: 225, y: 480, z: -13, sizeInches: 12, slot: "D", finish: "satin" },
-      { id: "q17", x: 143, y: 397, z: -13, sizeInches: 12, slot: "A", finish: "satin", rotation: -24 },
-      { id: "q23", x: 156, y: 352, z: -13, sizeInches: 12, slot: "A", finish: "satin", rotation: -23 },
-      { id: "q35", x: 144, y: 266, z: -13, sizeInches: 12, slot: "D", finish: "satin", rotation: 26 },
-      { id: "q43", x: 219, y: 197, z: -13, sizeInches: 12, slot: "A", finish: "satin", rotation: 3 },
-      { id: "q19", x: 213, y: 379, z: -13, sizeInches: 12, slot: "D", finish: "satin", rotation: 4 },
-      { id: "q61", x: 166, y: 105, z: -10, sizeInches: 7, slot: "A", finish: "satin", rotation: 23 },
-      { id: "q1", x: 123, y: 480, z: -8, sizeInches: 12, slot: "A", finish: "satin", rotation: 13 },
-      { id: "big64", x: 228, y: 301, z: -7, sizeInches: 18, slot: "B", finish: "satin", rotation: 4 },
-      { id: "q37", x: 212, y: 243, z: -5, sizeInches: 12, slot: "A", finish: "satin", rotation: 3 },
-      { id: "q55", x: 203, y: 119, z: 0, sizeInches: 7, slot: "B", finish: "satin", rotation: -1 },
-      { id: "q29", x: 151, y: 309, z: 0, sizeInches: 12, slot: "B", finish: "satin", rotation: 26 },
-      { id: "q49", x: 215, y: 159, z: 3, sizeInches: 9, slot: "B", finish: "satin" },
-      { id: "q11", x: 150, y: 449, z: 5, sizeInches: 12, slot: "D", finish: "satin", rotation: 25 },
-      { id: "q9", x: 176, y: 487, z: 6, sizeInches: 9, slot: "A", finish: "satin", rotation: 24 },
-      { id: "q60", x: 165, y: 119, z: 6, sizeInches: 5, slot: "D", finish: "satin", rotation: 27 },
-      { id: "q56", x: 182, y: 125, z: 8, sizeInches: 5, slot: "B", finish: "satin", rotation: -25 },
-      { id: "q59", x: 181, y: 103, z: 14, sizeInches: 7, slot: "C", finish: "satin" },
-      { id: "q14", x: 161, y: 413, z: 14, sizeInches: 9, slot: "D", finish: "satin", rotation: -26 },
-      { id: "q46", x: 201, y: 184, z: 14, sizeInches: 7, slot: "B", finish: "satin", rotation: 5 },
-      { id: "q38", x: 147, y: 242, z: 14, sizeInches: 9, slot: "A", finish: "satin", rotation: -22 },
-      { id: "q25", x: 227, y: 349, z: 15, sizeInches: 12, slot: "D", finish: "satin", rotation: 2 },
-      { id: "q32", x: 181, y: 303, z: 15, sizeInches: 10, slot: "C", finish: "satin", rotation: -26 },
-      { id: "q40", x: 180, y: 241, z: 15, sizeInches: 10, slot: "B", finish: "satin", rotation: 6 },
-      { id: "q52", x: 197, y: 139, z: 16, sizeInches: 7, slot: "A", finish: "satin" },
-      { id: "q44", x: 202, y: 213, z: 16, sizeInches: 9, slot: "A", finish: "satin", rotation: -23 },
-      { id: "q53", x: 167, y: 144, z: 16, sizeInches: 9, slot: "A", finish: "satin", rotation: 26 },
-      { id: "q20", x: 162, y: 377, z: 17, sizeInches: 10, slot: "B", finish: "satin", rotation: -22 },
-      { id: "q4", x: 204, y: 485, z: 18, sizeInches: 10, slot: "B", finish: "satin", rotation: 15 },
-      { id: "m77", x: 182, y: 167, z: 18, sizeInches: 5, slot: "C", finish: "satin", rotation: -7 },
-      { id: "q50", x: 189, y: 163, z: 18, sizeInches: 7, slot: "B", finish: "satin", rotation: -21 },
-      { id: "q16", x: 193, y: 401, z: 18, sizeInches: 10, slot: "D", finish: "satin", rotation: 4 },
-      { id: "q26", x: 173, y: 339, z: 19, sizeInches: 10, slot: "D", finish: "satin", rotation: -25 },
-      { id: "q34", x: 162, y: 273, z: 21, sizeInches: 10, slot: "B", finish: "satin", rotation: 1 },
-      { id: "m68", x: 175, y: 400, z: 22, sizeInches: 5, slot: "D", finish: "satin", rotation: -6 },
-      { id: "m72", x: 162, y: 245, z: 22, sizeInches: 5, slot: "A", finish: "satin", rotation: -12 },
-      { id: "q22", x: 194, y: 365, z: 23, sizeInches: 10, slot: "B", finish: "satin", rotation: 6 },
-      { id: "q2", x: 146, y: 485, z: 23, sizeInches: 10, slot: "A", finish: "satin", rotation: -11 },
-      { id: "m75", x: 166, y: 161, z: 24, sizeInches: 5, slot: "C", finish: "satin", rotation: -2 },
-      { id: "big65", x: 160, y: 198, z: 26, sizeInches: 16, slot: "D", finish: "satin", rotation: -2 },
-      { id: "m70", x: 164, y: 262, z: 26, sizeInches: 5, slot: "A", finish: "satin", rotation: -9 },
-      { id: "q8", x: 179, y: 467, z: 26, sizeInches: 10, slot: "B", finish: "satin", rotation: -26 },
-      { id: "big63", x: 226, y: 444, z: 27, sizeInches: 18, slot: "A", finish: "satin", rotation: 3 },
-      { id: "m66", x: 177, y: 417, z: 28, sizeInches: 5, slot: "D", finish: "satin", rotation: -8 },
-      { id: "q31", x: 201, y: 272, z: 31, sizeInches: 12, slot: "D", finish: "satin", rotation: -2 },
-      { id: "q28", x: 202, y: 318, z: 31, sizeInches: 10, slot: "A", finish: "satin", rotation: 1 },
-      { id: "q10", x: 177, y: 433, z: 32, sizeInches: 10, slot: "C", finish: "satin", rotation: -1 },
-      { id: "m78", x: 174, y: 174, z: 37, sizeInches: 5, slot: "C", finish: "satin", rotation: -10 },
-      { id: "m73", x: 172, y: 250, z: 39, sizeInches: 5, slot: "A", finish: "satin", rotation: -2 },
-      { id: "m71", x: 154, y: 252, z: 40, sizeInches: 5, slot: "A", finish: "satin", rotation: 1 },
-      { id: "m76", x: 179, y: 157, z: 40, sizeInches: 5, slot: "C", finish: "satin", rotation: 1 },
-      { id: "m69", x: 185, y: 404, z: 41, sizeInches: 5, slot: "D", finish: "satin", rotation: -9 },
-      { id: "m67", x: 168, y: 408, z: 44, sizeInches: 5, slot: "D", finish: "satin" },
-      { id: "m74", x: 164, y: 253, z: 57, sizeInches: 5, slot: "A", finish: "satin", rotation: 11 }
-    ]
-  },
-  {
-    id: "modelo-arco-duplo",
-    name: "Arco Orgânico em Blocos (Bicolor)",
-    description: "Arco orgânico amplo em blocos transversais contemporâneos com transição natural e pontos de ouro cromo nas costuras entre cores.",
-    palette: {"A":"#c2410c","B":"#fed7aa","C":"#d4af37","D":"#fdfbf7","names":{"A":"Terracota","B":"Nude Macaron","C":"Ouro Nobre","D":"Off-White","E":"Cobre"},"finishes":{"A":"matte","B":"matte","C":"chrome","D":"matte","E":"chrome"}},
-    defaultWidthCm: 222,
-    defaultHeightCm: 241,
-    pieces: [
-      { id: "q25", x: 85, y: 323, z: -13, sizeInches: 12, slot: "A", finish: "satin", rotation: 2 },
-      { id: "q31", x: 88, y: 276, z: -13, sizeInches: 12, slot: "D", finish: "satin", rotation: 2 },
-      { id: "q43", x: 104, y: 188, z: -13, sizeInches: 12, slot: "B", finish: "satin", rotation: 5 },
-      { id: "q19", x: 84, y: 370, z: -13, sizeInches: 12, slot: "A", finish: "satin", rotation: 1 },
-      { id: "q1", x: 142, y: 469, z: -12, sizeInches: 12, slot: "A", finish: "satin", rotation: -9 },
-      { id: "q47", x: 65, y: 130, z: -10, sizeInches: 12, slot: "B", finish: "satin", rotation: -20 },
-      { id: "q81", x: 331, y: 130, z: -10, sizeInches: 7, slot: "A", finish: "satin", rotation: -10 },
-      { id: "big100", x: 166, y: 82, z: -9, sizeInches: 16, slot: "B", finish: "satin", rotation: -4 },
-      { id: "q73", x: 277, y: 148, z: -9, sizeInches: 9, slot: "A", finish: "satin", rotation: 17 },
-      { id: "q88", x: 355, y: 148, z: -8, sizeInches: 7, slot: "A", finish: "satin", rotation: -8 },
-      { id: "big99", x: 30, y: 192, z: -7, sizeInches: 18, slot: "B", finish: "satin", rotation: -2 },
-      { id: "q37", x: 95, y: 233, z: -7, sizeInches: 12, slot: "D", finish: "satin", rotation: 4 },
-      { id: "q71", x: 274, y: 96, z: -6, sizeInches: 9, slot: "A", finish: "satin", rotation: -10 },
-      { id: "q67", x: 244, y: 139, z: -6, sizeInches: 9, slot: "A", finish: "satin", rotation: 16 },
-      { id: "q23", x: 18, y: 342, z: -6, sizeInches: 12, slot: "D", finish: "satin", rotation: -25 },
-      { id: "q29", x: 23, y: 294, z: -4, sizeInches: 12, slot: "D", finish: "satin", rotation: -25 },
-      { id: "q86", x: 331, y: 182, z: -3, sizeInches: 7, slot: "A", finish: "satin", rotation: 21 },
-      { id: "q96", x: 381, y: 181, z: -2, sizeInches: 7, slot: "A", finish: "satin", rotation: -8 },
-      { id: "q79", x: 304, y: 166, z: -1, sizeInches: 9, slot: "A", finish: "satin", rotation: 19 },
-      { id: "q13", x: 84, y: 415, z: 1, sizeInches: 12, slot: "A", finish: "satin", rotation: 1 },
-      { id: "q77", x: 311, y: 111, z: 2, sizeInches: 9, slot: "A", finish: "satin", rotation: -8 },
-      { id: "q94", x: 351, y: 200, z: 3, sizeInches: 5, slot: "A", finish: "satin", rotation: 22 },
-      { id: "q17", x: 22, y: 389, z: 3, sizeInches: 12, slot: "A", finish: "satin", rotation: -26 },
-      { id: "q83", x: 337, y: 146, z: 4, sizeInches: 5, slot: "A", finish: "satin", rotation: -6 },
-      { id: "q35", x: 26, y: 248, z: 4, sizeInches: 12, slot: "D", finish: "satin", rotation: -25 },
-      { id: "q91", x: 363, y: 167, z: 4, sizeInches: 5, slot: "A", finish: "satin", rotation: -5 },
-      { id: "q55", x: 164, y: 154, z: 5, sizeInches: 12, slot: "B", finish: "satin", rotation: 13 },
-      { id: "q61", x: 209, y: 148, z: 5, sizeInches: 12, slot: "B", finish: "satin", rotation: 15 },
-      { id: "q6", x: 105, y: 491, z: 7, sizeInches: 7, slot: "A", finish: "satin", rotation: -12 },
-      { id: "q65", x: 236, y: 91, z: 8, sizeInches: 9, slot: "A", finish: "satin", rotation: -11 },
-      { id: "q53", x: 116, y: 96, z: 8, sizeInches: 12, slot: "B", finish: "satin", rotation: -15 },
-      { id: "big98", x: 14, y: 446, z: 8, sizeInches: 18, slot: "A", finish: "satin", rotation: -4 },
-      { id: "q95", x: 367, y: 194, z: 10, sizeInches: 5, slot: "A", finish: "satin", rotation: -2 },
-      { id: "q87", x: 349, y: 157, z: 13, sizeInches: 5, slot: "A", finish: "satin", rotation: -3 },
-      { id: "q4", x: 111, y: 457, z: 13, sizeInches: 10, slot: "A", finish: "satin", rotation: -8 },
-      { id: "q74", x: 284, y: 116, z: 14, sizeInches: 7, slot: "A", finish: "satin", rotation: -7 },
-      { id: "q76", x: 297, y: 141, z: 15, sizeInches: 7, slot: "A", finish: "satin", rotation: 20 },
-      { id: "q62", x: 209, y: 108, z: 15, sizeInches: 9, slot: "A", finish: "satin", rotation: -9 },
-      { id: "q70", x: 267, y: 136, z: 16, sizeInches: 7, slot: "A", finish: "satin", rotation: 20 },
-      { id: "q44", x: 68, y: 159, z: 17, sizeInches: 10, slot: "B", finish: "satin", rotation: -19 },
-      { id: "q80", x: 324, y: 133, z: 17, sizeInches: 7, slot: "A", finish: "satin", rotation: -7 },
-      { id: "q82", x: 327, y: 162, z: 17, sizeInches: 7, slot: "A", finish: "satin", rotation: 22 },
-      { id: "q28", x: 74, y: 299, z: 18, sizeInches: 10, slot: "D", finish: "satin", rotation: 3 },
-      { id: "m103", x: 64, y: 404, z: 18, sizeInches: 5, slot: "C", finish: "satin", rotation: 11 },
-      { id: "q22", x: 72, y: 345, z: 18, sizeInches: 10, slot: "A", finish: "satin", rotation: 3 },
-      { id: "q50", x: 94, y: 129, z: 18, sizeInches: 10, slot: "B", finish: "satin", rotation: -15 },
-      { id: "q90", x: 349, y: 180, z: 18, sizeInches: 7, slot: "A", finish: "satin", rotation: 24 },
-      { id: "q40", x: 89, y: 202, z: 18, sizeInches: 10, slot: "C", finish: "satin", rotation: 5 },
-      { id: "m107", x: 56, y: 245, z: 18, sizeInches: 5, slot: "D", finish: "satin", rotation: -1 },
-      { id: "q46", x: 104, y: 164, z: 19, sizeInches: 10, slot: "B", finish: "satin", rotation: 9 },
-      { id: "m116", x: 254, y: 109, z: 19, sizeInches: 5, slot: "C", finish: "satin", rotation: -8 },
-      { id: "q16", x: 65, y: 384, z: 19, sizeInches: 10, slot: "A", finish: "satin", rotation: 3 },
-      { id: "q38", x: 60, y: 229, z: 19, sizeInches: 10, slot: "D", finish: "satin", rotation: -22 },
-      { id: "q10", x: 67, y: 449, z: 20, sizeInches: 10, slot: "A", finish: "satin", rotation: 1 },
-      { id: "q26", x: 43, y: 321, z: 21, sizeInches: 10, slot: "D", finish: "satin", rotation: -23 },
-      { id: "q8", x: 52, y: 483, z: 21, sizeInches: 10, slot: "A", finish: "satin", rotation: 23 },
-      { id: "m105", x: 55, y: 262, z: 22, sizeInches: 5, slot: "D", finish: "satin", rotation: 10 },
-      { id: "q2", x: 131, y: 485, z: 22, sizeInches: 10, slot: "A", finish: "satin", rotation: 21 },
-      { id: "m112", x: 149, y: 128, z: 23, sizeInches: 5, slot: "B", finish: "satin", rotation: -6 },
-      { id: "q34", x: 81, y: 256, z: 23, sizeInches: 10, slot: "D", finish: "satin", rotation: 3 },
-      { id: "q20", x: 39, y: 360, z: 23, sizeInches: 10, slot: "D", finish: "satin", rotation: -25 },
-      { id: "q58", x: 180, y: 126, z: 23, sizeInches: 10, slot: "B", finish: "satin", rotation: 17 },
-      { id: "q52", x: 130, y: 136, z: 23, sizeInches: 10, slot: "B", finish: "satin", rotation: 12 },
-      { id: "m101", x: 51, y: 393, z: 24, sizeInches: 5, slot: "C", finish: "satin", rotation: -10 },
-      { id: "q32", x: 48, y: 276, z: 24, sizeInches: 10, slot: "D", finish: "satin", rotation: -22 },
-      { id: "q14", x: 51, y: 414, z: 24, sizeInches: 10, slot: "A", finish: "satin", rotation: -25 },
-      { id: "q59", x: 186, y: 94, z: 25, sizeInches: 9, slot: "A", finish: "satin", rotation: -13 },
-      { id: "m114", x: 238, y: 104, z: 25, sizeInches: 5, slot: "C", finish: "satin", rotation: -10 },
-      { id: "q64", x: 236, y: 124, z: 25, sizeInches: 10, slot: "A", finish: "satin", rotation: 18 },
-      { id: "q56", x: 151, y: 106, z: 27, sizeInches: 10, slot: "B", finish: "satin", rotation: -12 },
-      { id: "m110", x: 166, y: 128, z: 29, sizeInches: 5, slot: "B", finish: "satin" },
-      { id: "q5", x: 90, y: 480, z: 34, sizeInches: 12, slot: "A", finish: "satin", rotation: 18 },
-      { id: "m108", x: 65, y: 252, z: 35, sizeInches: 5, slot: "D", finish: "satin", rotation: -11 },
-      { id: "m106", x: 47, y: 250, z: 36, sizeInches: 5, slot: "D", finish: "satin", rotation: 10 },
-      { id: "q41", x: 60, y: 192, z: 37, sizeInches: 12, slot: "B", finish: "satin", rotation: -24 },
-      { id: "m104", x: 54, y: 407, z: 37, sizeInches: 5, slot: "C", finish: "satin", rotation: 2 },
-      { id: "m117", x: 247, y: 116, z: 38, sizeInches: 5, slot: "C", finish: "satin", rotation: 11 },
-      { id: "m102", x: 64, y: 393, z: 40, sizeInches: 5, slot: "C", finish: "satin", rotation: 12 },
-      { id: "m115", x: 250, y: 99, z: 41, sizeInches: 5, slot: "C", finish: "satin", rotation: -10 },
-      { id: "m113", x: 154, y: 119, z: 42, sizeInches: 5, slot: "B", finish: "satin", rotation: 6 },
-      { id: "m111", x: 156, y: 136, z: 45, sizeInches: 5, slot: "B", finish: "satin", rotation: -4 },
-      { id: "m109", x: 57, y: 253, z: 53, sizeInches: 5, slot: "D", finish: "satin", rotation: 8 }
-    ]
-  },
-  {
-    id: "modelo-moldura-redonda",
-    name: "Moldura para Painel Redondo 270°",
-    description: "Arco escultural em quartetos reais que abraça 270° do painel redondo Ø 1,50 m com caimento elegante na lateral direita e rosetas de 5\".",
-    palette: {"A":"#f472b6","B":"#38bdf8","C":"#d4af37","D":"#ffffff","names":{"A":"Rosa Chic","B":"Azul Turquesa","C":"Ouro Nobre","D":"Branco Neve","E":"Pérola"},"finishes":{"A":"satin","B":"satin","C":"chrome","D":"matte","E":"satin"}},
-    defaultWidthCm: 216,
-    defaultHeightCm: 189,
-    pieces: [
-      { id: "q31", x: 92, y: 210, z: -13, sizeInches: 12, slot: "A", finish: "satin", rotation: 7 },
-      { id: "q37", x: 126, y: 180, z: -13, sizeInches: 12, slot: "B", finish: "satin", rotation: 10 },
-      { id: "q49", x: 197, y: 167, z: -13, sizeInches: 12, slot: "B", finish: "satin", rotation: 16 },
-      { id: "q55", x: 239, y: 176, z: -13, sizeInches: 12, slot: "B", finish: "satin", rotation: 19 },
-      { id: "q3", x: 86, y: 421, z: -10, sizeInches: 7, slot: "A", finish: "satin", rotation: 20 },
-      { id: "big107", x: 324, y: 163, z: -9, sizeInches: 16, slot: "D", finish: "satin", rotation: -2 },
-      { id: "q61", x: 270, y: 207, z: -9, sizeInches: 12, slot: "D", finish: "satin", rotation: 22 },
-      { id: "q29", x: 28, y: 188, z: -7, sizeInches: 12, slot: "B", finish: "satin", rotation: -21 },
-      { id: "q7", x: 91, y: 359, z: -7, sizeInches: 12, slot: "B", finish: "satin", rotation: -4 },
-      { id: "big105", x: 20, y: 279, z: -7, sizeInches: 18, slot: "A", finish: "satin", rotation: 3 },
-      { id: "big106", x: 152, y: 129, z: -7, sizeInches: 18, slot: "B", finish: "satin", rotation: 4 },
-      { id: "q35", x: 65, y: 147, z: -6, sizeInches: 12, slot: "B", finish: "satin", rotation: -18 },
-      { id: "q11", x: 23, y: 366, z: -6, sizeInches: 9, slot: "D", finish: "satin", rotation: 25 },
-      { id: "q53", x: 242, y: 112, z: -5, sizeInches: 12, slot: "A", finish: "satin", rotation: -9 },
-      { id: "q77", x: 365, y: 279, z: -5, sizeInches: 9, slot: "B", finish: "satin" },
-      { id: "q103", x: 312, y: 402, z: -4, sizeInches: 7, slot: "A", finish: "satin", rotation: 4 },
-      { id: "q79", x: 311, y: 296, z: -1, sizeInches: 9, slot: "B", finish: "satin", rotation: -25 },
-      { id: "q1", x: 107, y: 398, z: 0, sizeInches: 9, slot: "A", finish: "satin", rotation: -4 },
-      { id: "q85", x: 311, y: 327, z: 0, sizeInches: 7, slot: "A", finish: "satin", rotation: -23 },
-      { id: "q71", x: 354, y: 236, z: 2, sizeInches: 9, slot: "A", finish: "satin", rotation: -1 },
-      { id: "q101", x: 287, y: 381, z: 2, sizeInches: 5, slot: "D", finish: "satin", rotation: -21 },
-      { id: "q90", x: 340, y: 346, z: 3, sizeInches: 5, slot: "A", finish: "satin", rotation: 5 },
-      { id: "q17", x: -2, y: 324, z: 3, sizeInches: 12, slot: "B", finish: "satin", rotation: -26 },
-      { id: "q95", x: 337, y: 370, z: 4, sizeInches: 7, slot: "B", finish: "satin", rotation: 3 },
-      { id: "q5", x: 60, y: 410, z: 6, sizeInches: 9, slot: "D", finish: "satin", rotation: 22 },
-      { id: "q59", x: 285, y: 134, z: 6, sizeInches: 12, slot: "A", finish: "satin", rotation: -6 },
-      { id: "q67", x: 296, y: 241, z: 7, sizeInches: 12, slot: "A", finish: "satin", rotation: 24 },
-      { id: "q98", x: 317, y: 381, z: 7, sizeInches: 5, slot: "A", finish: "satin", rotation: 7 },
-      { id: "q93", x: 301, y: 351, z: 8, sizeInches: 7, slot: "A", finish: "satin", rotation: -22 },
-      { id: "q41", x: 106, y: 118, z: 10, sizeInches: 12, slot: "A", finish: "satin", rotation: -15 },
-      { id: "q102", x: 299, y: 391, z: 11, sizeInches: 5, slot: "A", finish: "satin", rotation: 10 },
-      { id: "q74", x: 348, y: 264, z: 11, sizeInches: 7, slot: "D", finish: "satin", rotation: 2 },
-      { id: "q97", x: 302, y: 372, z: 11, sizeInches: 5, slot: "D", finish: "satin", rotation: -17 },
-      { id: "q19", x: 70, y: 284, z: 12, sizeInches: 12, slot: "D", finish: "satin", rotation: 2 },
-      { id: "q76", x: 324, y: 273, z: 13, sizeInches: 7, slot: "A", finish: "satin", rotation: -25 },
-      { id: "q43", x: 163, y: 176, z: 13, sizeInches: 12, slot: "A", finish: "satin", rotation: 13 },
-      { id: "q47", x: 190, y: 102, z: 14, sizeInches: 12, slot: "A", finish: "satin", rotation: -12 },
-      { id: "q94", x: 319, y: 363, z: 14, sizeInches: 5, slot: "D", finish: "satin", rotation: 7 },
-      { id: "q80", x: 344, y: 292, z: 14, sizeInches: 7, slot: "C", finish: "satin", rotation: 5 },
-      { id: "q68", x: 328, y: 216, z: 15, sizeInches: 9, slot: "B", finish: "satin" },
-      { id: "q2", x: 88, y: 416, z: 15, sizeInches: 7, slot: "B", finish: "satin", rotation: 24 },
-      { id: "q83", x: 353, y: 323, z: 16, sizeInches: 9, slot: "B", finish: "satin", rotation: 3 },
-      { id: "q8", x: 45, y: 380, z: 17, sizeInches: 9, slot: "A", finish: "satin", rotation: 25 },
-      { id: "q34", x: 98, y: 188, z: 18, sizeInches: 10, slot: "B", finish: "satin", rotation: 12 },
-      { id: "q23", x: 8, y: 237, z: 18, sizeInches: 12, slot: "D", finish: "satin", rotation: -23 },
-      { id: "q10", x: 63, y: 349, z: 19, sizeInches: 10, slot: "B", finish: "satin" },
-      { id: "q52", x: 220, y: 162, z: 19, sizeInches: 10, slot: "A", finish: "satin", rotation: 18 },
-      { id: "q89", x: 325, y: 340, z: 19, sizeInches: 7, slot: "B", finish: "satin", rotation: -20 },
-      { id: "q28", x: 72, y: 218, z: 19, sizeInches: 10, slot: "D", finish: "satin", rotation: 9 },
-      { id: "q82", x: 325, y: 312, z: 19, sizeInches: 7, slot: "D", finish: "satin", rotation: -22 },
-      { id: "q32", x: 61, y: 181, z: 20, sizeInches: 10, slot: "D", finish: "satin", rotation: -18 },
-      { id: "m123", x: 342, y: 222, z: 20, sizeInches: 5, slot: "C", finish: "satin", rotation: 2 },
-      { id: "q14", x: 27, y: 346, z: 20, sizeInches: 10, slot: "D", finish: "satin", rotation: -25 },
-      { id: "q26", x: 38, y: 214, z: 21, sizeInches: 10, slot: "B", finish: "satin", rotation: -21 },
-      { id: "m114", x: 81, y: 182, z: 21, sizeInches: 5, slot: "C", finish: "satin", rotation: 6 },
-      { id: "q58", x: 262, y: 178, z: 21, sizeInches: 10, slot: "C", finish: "satin", rotation: 22 },
-      { id: "q56", x: 250, y: 143, z: 21, sizeInches: 10, slot: "B", finish: "satin", rotation: -5 },
-      { id: "q38", x: 91, y: 154, z: 23, sizeInches: 10, slot: "A", finish: "satin", rotation: -14 },
-      { id: "q4", x: 80, y: 386, z: 23, sizeInches: 10, slot: "D", finish: "satin", rotation: -4 },
-      { id: "q50", x: 218, y: 126, z: 23, sizeInches: 10, slot: "D", finish: "satin", rotation: -9 },
-      { id: "q45", x: 145, y: 109, z: 23, sizeInches: 9, slot: "C", finish: "satin", rotation: -17 },
-      { id: "q64", x: 295, y: 205, z: 24, sizeInches: 10, slot: "B", finish: "satin", rotation: 24 },
-      { id: "q65", x: 324, y: 190, z: 24, sizeInches: 9, slot: "A", finish: "satin", rotation: -4 },
-      { id: "q40", x: 126, y: 163, z: 24, sizeInches: 10, slot: "D", finish: "satin", rotation: 12 },
-      { id: "q16", x: 46, y: 315, z: 24, sizeInches: 10, slot: "C", finish: "satin", rotation: 2 },
-      { id: "m112", x: 82, y: 164, z: 24, sizeInches: 5, slot: "C", finish: "satin", rotation: -3 },
-      { id: "q21", x: 5, y: 290, z: 25, sizeInches: 9, slot: "D", finish: "satin", rotation: 26 },
-      { id: "q22", x: 50, y: 250, z: 25, sizeInches: 10, slot: "B", finish: "satin", rotation: 5 },
-      { id: "q62", x: 295, y: 169, z: 25, sizeInches: 9, slot: "B", finish: "satin", rotation: -2 },
-      { id: "m119", x: 224, y: 150, z: 26, sizeInches: 5, slot: "D", finish: "satin", rotation: 10 },
-      { id: "m121", x: 355, y: 211, z: 26, sizeInches: 5, slot: "C", finish: "satin", rotation: 1 },
-      { id: "m110", x: 34, y: 298, z: 27, sizeInches: 5, slot: "A", finish: "satin", rotation: 8 },
-      { id: "q70", x: 331, y: 246, z: 28, sizeInches: 10, slot: "B", finish: "satin", rotation: 26 },
-      { id: "q46", x: 186, y: 144, z: 28, sizeInches: 10, slot: "D", finish: "satin", rotation: 17 },
-      { id: "m117", x: 235, y: 137, z: 32, sizeInches: 5, slot: "D", finish: "satin", rotation: 3 },
-      { id: "m108", x: 51, y: 298, z: 33, sizeInches: 5, slot: "A", finish: "satin", rotation: -5 },
-      { id: "q44", x: 151, y: 142, z: 34, sizeInches: 10, slot: "A", finish: "satin", rotation: -10 },
-      { id: "q20", x: 37, y: 281, z: 34, sizeInches: 10, slot: "B", finish: "satin", rotation: -22 },
-      { id: "m115", x: 72, y: 174, z: 37, sizeInches: 5, slot: "C", finish: "satin", rotation: 6 },
-      { id: "m113", x: 90, y: 176, z: 39, sizeInches: 5, slot: "C", finish: "satin" },
-      { id: "m124", x: 340, y: 211, z: 39, sizeInches: 5, slot: "C", finish: "satin", rotation: 7 },
-      { id: "m122", x: 353, y: 224, z: 42, sizeInches: 5, slot: "C", finish: "satin", rotation: 6 },
-      { id: "m120", x: 221, y: 140, z: 45, sizeInches: 5, slot: "D", finish: "satin", rotation: -1 },
-      { id: "m111", x: 39, y: 289, z: 46, sizeInches: 5, slot: "A", finish: "satin" },
-      { id: "m118", x: 235, y: 150, z: 48, sizeInches: 5, slot: "D", finish: "satin", rotation: -8 },
-      { id: "m109", x: 41, y: 307, z: 49, sizeInches: 5, slot: "A", finish: "satin", rotation: -2 },
-      { id: "m116", x: 80, y: 173, z: 56, sizeInches: 5, slot: "C", finish: "satin", rotation: 4 }
-    ]
-  },
-  {
-    id: "modelo-cascata-mesa",
-    name: "Cascata Mesa Cilindro & Chão",
-    description: "Arranjo dinâmico que nasce leve no topo da mesa cilindro e escorre em curva orgânica até pousar suavemente no piso.",
-    palette: {"A":"#52796f","B":"#84a98c","C":"#d4af37","D":"#fdfbf7","names":{"A":"Verde Eucalipto","B":"Sálvia Suave","C":"Ouro Nobre","D":"Off-White Pérola","E":"Branco Neve"},"finishes":{"A":"matte","B":"matte","C":"chrome","D":"satin","E":"satin"}},
-    defaultWidthCm: 169,
-    defaultHeightCm: 112,
-    pieces: [
-      { id: "q26", x: 172, y: 416, z: -13, sizeInches: 12, slot: "D", finish: "satin", rotation: 24 },
-      { id: "q38", x: 214, y: 480, z: -13, sizeInches: 12, slot: "A", finish: "satin", rotation: 21 },
-      { id: "q8", x: 87, y: 362, z: -12, sizeInches: 9, slot: "B", finish: "satin", rotation: 15 },
-      { id: "big53", x: 227, y: 390, z: -9, sizeInches: 16, slot: "A", finish: "satin", rotation: 2 },
-      { id: "q50", x: 342, y: 487, z: -5, sizeInches: 9, slot: "D", finish: "satin", rotation: 14 },
-      { id: "q18", x: 171, y: 321, z: -4, sizeInches: 12, slot: "D", finish: "satin", rotation: -8 },
-      { id: "q3", x: 55, y: 331, z: -2, sizeInches: 7, slot: "A", finish: "satin", rotation: -13 },
-      { id: "q24", x: 205, y: 349, z: -2, sizeInches: 12, slot: "D", finish: "satin", rotation: -5 },
-      { id: "q36", x: 262, y: 428, z: 0, sizeInches: 12, slot: "A", finish: "satin", rotation: -4 },
-      { id: "q32", x: 183, y: 454, z: 4, sizeInches: 12, slot: "A", finish: "satin", rotation: 24 },
-      { id: "q52", x: 328, y: 465, z: 4, sizeInches: 7, slot: "B", finish: "satin", rotation: -16 },
-      { id: "q1", x: 60, y: 358, z: 5, sizeInches: 7, slot: "B", finish: "satin", rotation: 15 },
-      { id: "q12", x: 115, y: 316, z: 5, sizeInches: 9, slot: "C", finish: "satin", rotation: -11 },
-      { id: "q6", x: 81, y: 315, z: 6, sizeInches: 9, slot: "B", finish: "satin", rotation: -11 },
-      { id: "q14", x: 114, y: 378, z: 11, sizeInches: 12, slot: "A", finish: "satin", rotation: 18 },
-      { id: "q41", x: 244, y: 485, z: 11, sizeInches: 10, slot: "D", finish: "satin", rotation: 20 },
-      { id: "q2", x: 70, y: 339, z: 13, sizeInches: 5, slot: "A", finish: "satin", rotation: -11 },
-      { id: "q48", x: 302, y: 464, z: 17, sizeInches: 9, slot: "A", finish: "satin", rotation: -12 },
-      { id: "q29", x: 193, y: 415, z: 17, sizeInches: 10, slot: "D", finish: "satin", rotation: 26 },
-      { id: "q5", x: 83, y: 356, z: 18, sizeInches: 7, slot: "D", finish: "satin", rotation: 15 },
-      { id: "q15", x: 142, y: 329, z: 18, sizeInches: 9, slot: "D", finish: "satin", rotation: -7 },
-      { id: "q51", x: 326, y: 485, z: 19, sizeInches: 7, slot: "A", finish: "satin", rotation: -11 },
-      { id: "q23", x: 166, y: 394, z: 20, sizeInches: 10, slot: "B", finish: "satin", rotation: 22 },
-      { id: "m57", x: 164, y: 359, z: 21, sizeInches: 5, slot: "C", finish: "satin", rotation: -2 },
-      { id: "q35", x: 213, y: 475, z: 23, sizeInches: 10, slot: "A", finish: "satin", rotation: 24 },
-      { id: "q17", x: 145, y: 363, z: 24, sizeInches: 10, slot: "A", finish: "satin", rotation: 21 },
-      { id: "q27", x: 199, y: 381, z: 24, sizeInches: 10, slot: "B", finish: "satin", rotation: -1 },
-      { id: "q21", x: 177, y: 350, z: 24, sizeInches: 10, slot: "B", finish: "satin", rotation: -4 },
-      { id: "m61", x: 223, y: 428, z: 26, sizeInches: 5, slot: "D", finish: "satin", rotation: 11 },
-      { id: "m55", x: 167, y: 376, z: 27, sizeInches: 5, slot: "C", finish: "satin", rotation: 11 },
-      { id: "q11", x: 112, y: 342, z: 27, sizeInches: 10, slot: "D", finish: "satin", rotation: 17 },
-      { id: "q47", x: 303, y: 491, z: 28, sizeInches: 7, slot: "C", finish: "satin", rotation: 16 },
-      { id: "q33", x: 213, y: 439, z: 28, sizeInches: 10, slot: "C", finish: "satin" },
-      { id: "m59", x: 240, y: 435, z: 29, sizeInches: 5, slot: "D", finish: "satin", rotation: 4 },
-      { id: "q30", x: 232, y: 408, z: 32, sizeInches: 12, slot: "A", finish: "satin", rotation: -2 },
-      { id: "m58", x: 174, y: 363, z: 40, sizeInches: 5, slot: "C", finish: "satin", rotation: -12 },
-      { id: "m62", x: 233, y: 422, z: 42, sizeInches: 5, slot: "D", finish: "satin", rotation: -5 },
-      { id: "m56", x: 157, y: 368, z: 43, sizeInches: 5, slot: "C", finish: "satin", rotation: 6 },
-      { id: "m60", x: 225, y: 438, z: 43, sizeInches: 5, slot: "D", finish: "satin", rotation: 7 },
-      { id: "big54", x: 259, y: 460, z: 46, sizeInches: 18, slot: "B", finish: "satin", rotation: -5 },
-      { id: "m63", x: 231, y: 430, z: 61, sizeInches: 5, slot: "D", finish: "satin", rotation: -6 }
-    ]
-  },
-  {
-    id: "modelo-nuvem-suspensa",
-    name: "Nuvem Orgânica Suspensa",
-    description: "Composição aérea macia com silhueta fofa de nuvem, volume central em balões de 16\"/18\" e rosetas monocromáticas de 5\" nos encaixes.",
-    palette: {"A":"#f8b4d9","B":"#d8b4fe","C":"#93c5fd","D":"#fef08a","names":{"A":"Rosa Doce","B":"Lilás Lavanda","C":"Azul Céu","D":"Amarelo Candy","E":"Branco Neve"},"finishes":{"A":"matte","B":"matte","C":"satin","D":"matte","E":"satin"}},
-    defaultWidthCm: 174,
-    defaultHeightCm: 90,
-    pieces: [
-      { id: "q13", x: 120, y: 181, z: -13, sizeInches: 12, slot: "B", finish: "satin", rotation: 13 },
-      { id: "q37", x: 282, y: 192, z: -13, sizeInches: 12, slot: "A", finish: "satin", rotation: 18 },
-      { id: "big55", x: 245, y: 153, z: -9, sizeInches: 16, slot: "D", finish: "satin", rotation: 1 },
-      { id: "big54", x: 124, y: 108, z: -7, sizeInches: 18, slot: "A", finish: "satin", rotation: 1 },
-      { id: "q45", x: 335, y: 169, z: -7, sizeInches: 7, slot: "B", finish: "satin", rotation: -12 },
-      { id: "q1", x: 45, y: 200, z: -7, sizeInches: 9, slot: "A", finish: "satin", rotation: 11 },
-      { id: "q43", x: 323, y: 198, z: -6, sizeInches: 9, slot: "D", finish: "satin", rotation: 18 },
-      { id: "q7", x: 85, y: 202, z: -6, sizeInches: 12, slot: "D", finish: "satin", rotation: 11 },
-      { id: "q31", x: 237, y: 195, z: -4, sizeInches: 12, slot: "B", finish: "satin", rotation: 16 },
-      { id: "q53", x: 239, y: 89, z: 0, sizeInches: 9, slot: "B", finish: "satin", rotation: -3 },
-      { id: "q48", x: 159, y: 77, z: 4, sizeInches: 9, slot: "B", finish: "satin", rotation: -4 },
-      { id: "q5", x: 51, y: 155, z: 6, sizeInches: 9, slot: "B", finish: "satin", rotation: -17 },
-      { id: "q2", x: 35, y: 177, z: 10, sizeInches: 7, slot: "A", finish: "satin", rotation: -15 },
-      { id: "q41", x: 311, y: 151, z: 10, sizeInches: 9, slot: "C", finish: "satin", rotation: -9 },
-      { id: "q11", x: 79, y: 126, z: 13, sizeInches: 12, slot: "B", finish: "satin", rotation: -15 },
-      { id: "q35", x: 281, y: 124, z: 13, sizeInches: 12, slot: "B", finish: "satin", rotation: -9 },
-      { id: "q44", x: 329, y: 176, z: 15, sizeInches: 7, slot: "A", finish: "satin", rotation: -6 },
-      { id: "q14", x: 109, y: 152, z: 16, sizeInches: 10, slot: "C", finish: "satin", rotation: -12 },
-      { id: "q22", x: 179, y: 173, z: 18, sizeInches: 10, slot: "D", finish: "satin", rotation: 16 },
-      { id: "q40", x: 301, y: 185, z: 20, sizeInches: 10, slot: "B", finish: "satin", rotation: 20 },
-      { id: "q34", x: 263, y: 181, z: 21, sizeInches: 10, slot: "B", finish: "satin", rotation: 18 },
-      { id: "q4", x: 61, y: 186, z: 21, sizeInches: 10, slot: "D", finish: "satin", rotation: 13 },
-      { id: "q16", x: 141, y: 174, z: 21, sizeInches: 10, slot: "A", finish: "satin", rotation: 15 },
-      { id: "q28", x: 218, y: 171, z: 22, sizeInches: 10, slot: "A", finish: "satin", rotation: 18 },
-      { id: "q10", x: 104, y: 181, z: 23, sizeInches: 10, slot: "A", finish: "satin", rotation: 12 },
-      { id: "q50", x: 207, y: 90, z: 23, sizeInches: 10, slot: "C", finish: "satin", rotation: -4 },
-      { id: "q29", x: 235, y: 119, z: 25, sizeInches: 12, slot: "A", finish: "satin", rotation: -11 },
-      { id: "q8", x: 78, y: 160, z: 26, sizeInches: 9, slot: "B", finish: "satin", rotation: -13 },
-      { id: "m63", x: 197, y: 106, z: 26, sizeInches: 5, slot: "D", finish: "satin" },
-      { id: "q38", x: 284, y: 157, z: 28, sizeInches: 9, slot: "A", finish: "satin", rotation: -8 },
-      { id: "m68", x: 238, y: 174, z: 29, sizeInches: 5, slot: "C", finish: "satin", rotation: -2 },
-      { id: "m59", x: 131, y: 156, z: 29, sizeInches: 5, slot: "D", finish: "satin", rotation: -3 },
-      { id: "m61", x: 180, y: 101, z: 30, sizeInches: 5, slot: "D", finish: "satin", rotation: 11 },
-      { id: "q32", x: 247, y: 152, z: 32, sizeInches: 10, slot: "A", finish: "satin", rotation: -7 },
-      { id: "q46", x: 150, y: 96, z: 33, sizeInches: 10, slot: "A", finish: "satin", rotation: 6 },
-      { id: "m66", x: 255, y: 170, z: 35, sizeInches: 5, slot: "C", finish: "satin", rotation: 11 },
-      { id: "m57", x: 148, y: 158, z: 35, sizeInches: 5, slot: "D", finish: "satin", rotation: -3 },
-      { id: "q17", x: 135, y: 136, z: 38, sizeInches: 12, slot: "D", finish: "satin", rotation: -14 },
-      { id: "m64", x: 188, y: 113, z: 43, sizeInches: 5, slot: "D", finish: "satin", rotation: 8 },
-      { id: "big56", x: 188, y: 138, z: 43, sizeInches: 16, slot: "B", finish: "satin", rotation: -2 },
-      { id: "m62", x: 194, y: 96, z: 44, sizeInches: 5, slot: "D", finish: "satin", rotation: -6 },
-      { id: "m69", x: 242, y: 164, z: 48, sizeInches: 5, slot: "C", finish: "satin", rotation: -4 },
-      { id: "m60", x: 137, y: 148, z: 48, sizeInches: 5, slot: "D", finish: "satin", rotation: 10 },
-      { id: "m67", x: 248, y: 180, z: 51, sizeInches: 5, slot: "C", finish: "satin", rotation: 5 },
-      { id: "m58", x: 137, y: 165, z: 52, sizeInches: 5, slot: "D", finish: "satin", rotation: 8 },
-      { id: "m65", x: 189, y: 105, z: 61, sizeInches: 5, slot: "D", finish: "satin", rotation: 11 }
-    ]
-  }
-];
+export const BALLOON_STUDIO_TEMPLATES: BalloonModelTemplate[] = buildBalloonStudioTemplates();

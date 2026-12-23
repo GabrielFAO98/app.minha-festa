@@ -7,6 +7,9 @@ import {
   FASHION_BALLOON_COLORS,
   BALLOON_SIZE_RADIUS_MAP,
   generateStarPath,
+  generateHeartPath,
+  computeBalloonOccluders,
+  renderBalloonStringsLayer,
   renderArrangementSvg,
   arrangementSvgToDataUrl,
   calculateArrangementStats,
@@ -89,8 +92,12 @@ export class BalloonStudioModal {
     | 'balloon-24'
     | 'balloon-36'
     | 'balloon-star'
+    | 'balloon-heart'
+    | 'balloon-orbz'
+    | 'balloon-bubble'
     | 'cluster-quad'
     | 'cluster-trio'
+    | 'cluster-bouquet'
     | 'base-balloon'
     | 'light-point'
     | 'big-balloon' = 'adjust';
@@ -263,7 +270,21 @@ export class BalloonStudioModal {
       }
     });
 
-    // Cards dos 10 Modelos na Galeria
+    // Filtros por porte/uso na Galeria de Modelos
+    this.overlayEl.querySelectorAll('.bs-gallery-cat-pill').forEach((pill) => {
+      pill.addEventListener('click', (e) => {
+        const btn = e.currentTarget as HTMLElement;
+        const cat = btn.dataset.cat || 'todos';
+        this.overlayEl?.querySelectorAll('.bs-gallery-cat-pill').forEach((p) => p.classList.remove('active'));
+        btn.classList.add('active');
+        this.overlayEl?.querySelectorAll<HTMLElement>('#bs-gallery-templates-grid .bs-template-card').forEach((card) => {
+          const cardCat = card.dataset.category || 'paineis';
+          card.style.display = (cat === 'todos' || cardCat === cat) ? '' : 'none';
+        });
+      });
+    });
+
+    // Cards dos Modelos na Galeria
     this.overlayEl.querySelectorAll('.bs-template-card').forEach((card) => {
       card.addEventListener('click', (e) => {
         const target = e.currentTarget as HTMLElement;
@@ -812,6 +833,24 @@ export class BalloonStudioModal {
         return;
       }
 
+      if (this.activeTouchTool === 'balloon-heart') {
+        const svgCoords = this.screenToSvgCoordinates(e.clientX, e.clientY);
+        this.insertSingleBalloonAt(svgCoords.x, svgCoords.y, 18, 'heart');
+        return;
+      }
+
+      if (this.activeTouchTool === 'balloon-orbz') {
+        const svgCoords = this.screenToSvgCoordinates(e.clientX, e.clientY);
+        this.insertSingleBalloonAt(svgCoords.x, svgCoords.y, 18, 'orbz');
+        return;
+      }
+
+      if (this.activeTouchTool === 'balloon-bubble') {
+        const svgCoords = this.screenToSvgCoordinates(e.clientX, e.clientY);
+        this.insertSingleBalloonAt(svgCoords.x, svgCoords.y, 24, 'bubble');
+        return;
+      }
+
       if (this.activeTouchTool === 'cluster-quad') {
         const svgCoords = this.screenToSvgCoordinates(e.clientX, e.clientY);
         this.insertClusterQuadAt(svgCoords.x, svgCoords.y);
@@ -821,6 +860,12 @@ export class BalloonStudioModal {
       if (this.activeTouchTool === 'cluster-trio') {
         const svgCoords = this.screenToSvgCoordinates(e.clientX, e.clientY);
         this.insertClusterTrioAt(svgCoords.x, svgCoords.y);
+        return;
+      }
+
+      if (this.activeTouchTool === 'cluster-bouquet') {
+        const svgCoords = this.screenToSvgCoordinates(e.clientX, e.clientY);
+        this.insertBouquetClusterAt(svgCoords.x, svgCoords.y);
         return;
       }
 
@@ -1248,6 +1293,7 @@ export class BalloonStudioModal {
 
         if (didMove) {
           const scaleFactor = this.getScaleFactor(this.currentScaleLevel);
+          const movingWholeGroup = this.selectedPieceIds.size > 1;
           // Atualiza as posições finais consolidadas das peças movidas (e origins de escala se existirem)
           this.selectedPieceIds.forEach((id) => {
             const init = this.dragPieceInitialPositions.get(id);
@@ -1255,6 +1301,12 @@ export class BalloonStudioModal {
             if (init && p) {
               p.x = Math.round(init.x + finalDx);
               p.y = Math.round(init.y + finalDy);
+              if (movingWholeGroup && p.stringTo) {
+                p.stringTo = {
+                  x: Math.round(p.stringTo.x + finalDx),
+                  y: Math.round(p.stringTo.y + finalDy)
+                };
+              }
               const orig = this.scaleOrigins.get(id);
               if (orig && scaleFactor > 0) {
                 orig.x = Math.round(orig.x + finalDx / scaleFactor);
@@ -1337,9 +1389,11 @@ export class BalloonStudioModal {
     }
 
     const sortedPieces = sortPiecesByDepth(this.pieces);
-    let piecesHtml = '';
+    const occludersMap = computeBalloonOccluders(sortedPieces);
+    let piecesHtml = renderBalloonStringsLayer(this.pieces, this.palette);
     for (let i = 0; i < sortedPieces.length; i++) {
-      piecesHtml += renderBalloonPieceSvg(sortedPieces[i], this.palette, 'bs-cv-');
+      const p = sortedPieces[i];
+      piecesHtml += renderBalloonPieceSvg(p, this.palette, 'bs-cv-', occludersMap.get(p.id));
     }
 
     // Se a estrutura de camadas já existe no DOM, atualiza apenas o conteúdo de balões sem destruir a árvore
@@ -1608,9 +1662,13 @@ export class BalloonStudioModal {
       const p = this.pieces.find((x) => x.id === id);
       if (p) {
         const r = (BALLOON_SIZE_RADIUS_MAP[p.sizeInches] || 28) + 3;
+        const rotAttr = p.rotation ? ` transform="rotate(${p.rotation} ${p.x} ${p.y})"` : '';
         if (p.shape === 'star') {
           const starPath = generateStarPath(p.x, p.y, r + 2);
-          h += `<path d="${starPath}" fill="none" stroke="#B58938" stroke-width="2.5" stroke-dasharray="4 3" opacity="0.95"/>`;
+          h += `<path d="${starPath}"${rotAttr} fill="none" stroke="#B58938" stroke-width="2.5" stroke-dasharray="4 3" opacity="0.95"/>`;
+        } else if (p.shape === 'heart') {
+          const heartPath = generateHeartPath(p.x, p.y, r + 2);
+          h += `<path d="${heartPath}"${rotAttr} fill="none" stroke="#B58938" stroke-width="2.5" stroke-dasharray="4 3" opacity="0.95"/>`;
         } else {
           h += `<circle cx="${p.x}" cy="${p.y}" r="${r}" fill="none" stroke="#B58938" stroke-width="2.5" stroke-dasharray="4 3" opacity="0.95"/>`;
         }
@@ -1710,7 +1768,7 @@ export class BalloonStudioModal {
   }
 
   private getEffectivePieceZ(p: BalloonPiece): number {
-    if (p.shape === 'star') return 100 + (p.z ?? 0);
+    if (p.shape === 'star' || p.shape === 'heart') return 100 + (p.z ?? 0);
     if (p.z !== undefined) return p.z;
     if (p.sizeInches === 5) return 45;
     if (p.sizeInches >= 18) return -15;
@@ -1740,9 +1798,10 @@ export class BalloonStudioModal {
 
     const delta = minDelta === Infinity ? 8 : Math.max(4, minDelta);
     for (const sp of selected) {
+      const isFoilTop = sp.shape === 'star' || sp.shape === 'heart';
       const curZ = this.getEffectivePieceZ(sp);
-      const nextEff = Math.min(sp.shape === 'star' ? 160 : 95, curZ + delta);
-      sp.z = sp.shape === 'star' ? nextEff - 100 : nextEff;
+      const nextEff = Math.min(isFoilTop ? 160 : 95, curZ + delta);
+      sp.z = isFoilTop ? nextEff - 100 : nextEff;
     }
 
     this.saveHistory();
@@ -1773,9 +1832,10 @@ export class BalloonStudioModal {
 
     const delta = minDelta === Infinity ? 8 : Math.max(4, minDelta);
     for (const sp of selected) {
+      const isFoilTop = sp.shape === 'star' || sp.shape === 'heart';
       const curZ = this.getEffectivePieceZ(sp);
       const nextEff = Math.max(-60, curZ - delta);
-      sp.z = sp.shape === 'star' ? nextEff - 100 : nextEff;
+      sp.z = isFoilTop ? nextEff - 100 : nextEff;
     }
 
     this.saveHistory();
@@ -1818,7 +1878,7 @@ export class BalloonStudioModal {
     const firstPiece = selectedPieces[0];
     const allSameSlot = selectedPieces.length > 0 && selectedPieces.every((p) => p.slot === firstPiece.slot);
     const allSameSize = selectedPieces.length > 0 && selectedPieces.every((p) => p.sizeInches === firstPiece.sizeInches && p.shape === firstPiece.shape);
-    const allStars = selectedPieces.length > 0 && selectedPieces.every((p) => p.shape === 'star');
+    const allFixedFoil = selectedPieces.length > 0 && selectedPieces.every((p) => p.shape === 'star' || p.shape === 'heart');
 
     // 1. Subpainel inline (1 toque para trocar Cor ou Tamanho sem sair do polegar)
     if (count > 0 && this.selectionSubpanel === 'color') {
@@ -1850,8 +1910,8 @@ export class BalloonStudioModal {
     } else if (count > 0 && this.selectionSubpanel === 'size') {
       const sizes: BalloonSizeInches[] = [5, 7, 9, 10, 12, 16, 18, 24, 36];
       subpanelEl.style.display = 'flex';
-      subpanelEl.innerHTML = allStars
-        ? `<div class="bs-sel-sub-hint">Estrela Metalizada tem tamanho fixo de 18"</div>`
+      subpanelEl.innerHTML = allFixedFoil
+        ? `<div class="bs-sel-sub-hint">Balão metalizado (Estrela / Coração) tem tamanho padrão de 18"</div>`
         : `
           <div class="bs-sel-sub-scroll">
             ${sizes.map((sz) => {
@@ -1885,9 +1945,15 @@ export class BalloonStudioModal {
       const slotName = firstPiece
         ? (this.palette.names?.[firstPiece.slot as 'A' | 'B' | 'C' | 'D' | 'E'] || getFriendlyColorName(slotHex))
         : '';
+      const singleShapeLabel =
+        firstPiece?.shape === 'star' ? 'Estrela 18"'
+        : firstPiece?.shape === 'heart' ? 'Coração 18"'
+        : firstPiece?.shape === 'orbz' ? `Esfera 4D ${firstPiece.sizeInches}"`
+        : firstPiece?.shape === 'bubble' ? `Bubble ${firstPiece.sizeInches}"`
+        : `${firstPiece?.sizeInches}"`;
       const summaryLabel = count > 1
         ? (isGroup ? `Grupo · ${count} balões` : `${count} balões selecionados`)
-        : `${firstPiece?.shape === 'star' ? 'Estrela 18"' : `${firstPiece?.sizeInches}"`} · ${slotName}`;
+        : `${singleShapeLabel} · ${slotName}`;
 
       topRowEl.innerHTML = `
         <div class="bs-sel-single-info">
@@ -2395,6 +2461,36 @@ export class BalloonStudioModal {
               </div>
               <strong class="bs-elem-title">Estrela 18"</strong>
             </div>
+            <div class="bs-element-card" data-tool="balloon-heart" data-type="balloon-heart">
+              <div class="bs-elem-thumb-box">
+                <svg viewBox="0 0 24 24" width="20" height="20">
+                  <path d="M12 20.6C7.2 17.3 3 13.7 3 9.2 3 6.2 5.3 4 8.1 4c1.7 0 3.2.9 3.9 2.2C12.7 4.9 14.2 4 15.9 4 18.7 4 21 6.2 21 9.2c0 4.5-4.2 8.1-9 11.4z" fill="#c97a8e" stroke="#8f4558" stroke-width="0.8"/>
+                </svg>
+              </div>
+              <strong class="bs-elem-title">Coração 18"</strong>
+            </div>
+            <div class="bs-element-card" data-tool="balloon-orbz" data-type="balloon-orbz">
+              <div class="bs-elem-thumb-box">
+                <svg viewBox="0 0 24 24" width="20" height="20">
+                  <defs><radialGradient id="bs-ico-orbz" cx="35%" cy="30%" r="70%"><stop offset="0%" stop-color="#fff"/><stop offset="40%" stop-color="#d4af37"/><stop offset="78%" stop-color="#8b6914"/><stop offset="100%" stop-color="#e9cf74"/></radialGradient></defs>
+                  <circle cx="12" cy="12" r="9.5" fill="url(#bs-ico-orbz)" stroke="#9A7229" stroke-width="0.7"/>
+                  <path d="M13 2.7Q16.2 12 13 21.3" fill="none" stroke="#fff" stroke-width="0.7" opacity="0.65"/>
+                </svg>
+              </div>
+              <strong class="bs-elem-title">Esfera 4D</strong>
+            </div>
+            <div class="bs-element-card" data-tool="balloon-bubble" data-type="balloon-bubble">
+              <div class="bs-elem-thumb-box">
+                <svg viewBox="0 0 24 24" width="20" height="20">
+                  <circle cx="12" cy="11.5" r="9" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.2"/>
+                  <circle cx="9.6" cy="13.4" r="2.4" fill="#c97a8e" opacity="0.85"/>
+                  <circle cx="14.2" cy="13.0" r="2.2" fill="#d4af37" opacity="0.85"/>
+                  <circle cx="11.8" cy="10.4" r="2.1" fill="#f7dbe1" opacity="0.9"/>
+                  <path d="M7 9.5Q8.4 5.5 11.8 5" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/>
+                </svg>
+              </div>
+              <strong class="bs-elem-title">Bubble 24"</strong>
+            </div>
             <div class="bs-element-card" data-tool="cluster-quad" data-type="cluster-quad">
               <div class="bs-elem-thumb-box"><div class="bs-elem-thumb-cluster"><i></i><i></i><i></i><i></i></div></div>
               <strong class="bs-elem-title">Cluster 4x</strong>
@@ -2402,6 +2498,17 @@ export class BalloonStudioModal {
             <div class="bs-element-card" data-tool="cluster-trio" data-type="cluster-trio">
               <div class="bs-elem-thumb-box"><div class="bs-elem-thumb-trio"><i></i><i></i><i></i></div></div>
               <strong class="bs-elem-title">Tufo 3x</strong>
+            </div>
+            <div class="bs-element-card" data-tool="cluster-bouquet" data-type="cluster-bouquet">
+              <div class="bs-elem-thumb-box">
+                <svg viewBox="0 0 24 24" width="20" height="20">
+                  <path d="M8 10.5C9.5 15 11 18 12 21M16 10.5C14.5 15 13 18 12 21M12 8.5V21" fill="none" stroke="#b58938" stroke-width="1.2" stroke-linecap="round"/>
+                  <circle cx="7.5" cy="8.5" r="3.2" fill="#f7dbe1" stroke="#c97a8e" stroke-width="0.7"/>
+                  <circle cx="16.5" cy="8.5" r="3.2" fill="#d4af37" stroke="#9A7229" stroke-width="0.7"/>
+                  <circle cx="12" cy="6.2" r="3.6" fill="#c97a8e" stroke="#8f4558" stroke-width="0.7"/>
+                </svg>
+              </div>
+              <strong class="bs-elem-title">Buquê 3x</strong>
             </div>
           </div>
 
@@ -2586,6 +2693,10 @@ export class BalloonStudioModal {
     this.exitMultiSelectMode(true);
 
     this.toggleSheet('bs-append-model-sheet', false);
+    if (tmpl.recommendedBackdrop) {
+      this.backdropMode = tmpl.recommendedBackdrop;
+      this.renderStaticBackdrop(true);
+    }
     this.saveHistory();
     this.computeBaseViewBox();
     this.renderCanvas();
@@ -2665,7 +2776,15 @@ export class BalloonStudioModal {
       if (!orig) continue;
       p.x = Math.round(anchorX + (orig.x - anchorX) * nextFactor);
       p.y = Math.round(anchorY + (orig.y - anchorY) * nextFactor);
-      if (p.shape !== 'star') {
+      if (p.stringTo) {
+        const prevRelX = prevFactor !== 1 ? (p.stringTo.x - anchorX) / prevFactor : (p.stringTo.x - anchorX);
+        const prevRelY = prevFactor !== 1 ? (p.stringTo.y - anchorY) / prevFactor : (p.stringTo.y - anchorY);
+        p.stringTo = {
+          x: Math.round(anchorX + prevRelX * nextFactor),
+          y: Math.round(anchorY + prevRelY * nextFactor)
+        };
+      }
+      if (p.shape !== 'star' && p.shape !== 'heart') {
         const origR = BALLOON_SIZE_RADIUS_MAP[orig.sizeInches] || 28;
         p.sizeInches = nextFactor === 1 ? orig.sizeInches : this.closestCommercialSize(origR * nextFactor);
       }
@@ -2723,13 +2842,17 @@ export class BalloonStudioModal {
     }
 
     const baseId = Date.now();
-    const newPieces: BalloonPiece[] = tmpl.pieces.map((p, idx) => ({
-      ...JSON.parse(JSON.stringify(p)),
-      id: `app-${baseId}-${idx}`,
-      x: p.x + offsetX,
-      y: p.y,
-      source: 'model' as const
-    }));
+    const newPieces: BalloonPiece[] = tmpl.pieces.map((p, idx) => {
+      const cloned: BalloonPiece = JSON.parse(JSON.stringify(p));
+      return {
+        ...cloned,
+        id: `app-${baseId}-${idx}`,
+        x: cloned.x + offsetX,
+        y: cloned.y,
+        ...(cloned.stringTo ? { stringTo: { x: cloned.stringTo.x + offsetX, y: cloned.stringTo.y } } : {}),
+        source: 'model' as const
+      };
+    });
 
     const coloredNewPieces = distributeColors(newPieces, this.currentDistributionMode, this.activeColorCount, this.palette);
     this.pieces.push(...coloredNewPieces);
@@ -2743,7 +2866,7 @@ export class BalloonStudioModal {
     this.showToast(`${tmpl.name} somado ao arranjo`);
   }
 
-  private setActiveTouchTool(tool: 'adjust' | 'multi-select' | 'pan' | 'eraser' | 'balloon-5' | 'balloon-7' | 'balloon-9' | 'balloon-10' | 'balloon-12' | 'balloon-16' | 'balloon-18' | 'balloon-24' | 'balloon-36' | 'balloon-star' | 'cluster-quad' | 'cluster-trio' | 'base-balloon' | 'light-point' | 'big-balloon'): void {
+  private setActiveTouchTool(tool: 'adjust' | 'multi-select' | 'pan' | 'eraser' | 'balloon-5' | 'balloon-7' | 'balloon-9' | 'balloon-10' | 'balloon-12' | 'balloon-16' | 'balloon-18' | 'balloon-24' | 'balloon-36' | 'balloon-star' | 'balloon-heart' | 'balloon-orbz' | 'balloon-bubble' | 'cluster-quad' | 'cluster-trio' | 'cluster-bouquet' | 'base-balloon' | 'light-point' | 'big-balloon'): void {
     this.activeTouchTool = tool;
 
     // Limpa ponteiros órfãos para evitar travamento de toque
@@ -2832,8 +2955,16 @@ export class BalloonStudioModal {
       this.insertClusterQuadAt(cx, cy);
     } else if (type === 'cluster-trio') {
       this.insertClusterTrioAt(cx, cy);
+    } else if (type === 'cluster-bouquet') {
+      this.insertBouquetClusterAt(cx, cy);
     } else if (type === 'balloon-star') {
       this.insertSingleBalloonAt(cx, cy, 18, 'star');
+    } else if (type === 'balloon-heart') {
+      this.insertSingleBalloonAt(cx, cy, 18, 'heart');
+    } else if (type === 'balloon-orbz') {
+      this.insertSingleBalloonAt(cx, cy, 18, 'orbz');
+    } else if (type === 'balloon-bubble') {
+      this.insertSingleBalloonAt(cx, cy, 24, 'bubble');
     } else {
       const sizeMap: Record<string, BalloonSizeInches> = {
         'balloon-5': 5,
@@ -2854,7 +2985,13 @@ export class BalloonStudioModal {
   // Inserção de balão individual
   private insertSingleBalloonAt(x: number, y: number, sizeInches: BalloonSizeInches, shape: BalloonShape = 'round'): void {
     const slot = this.activeColorSlot;
-    const finish = this.palette.finishes?.[slot as 'A' | 'B' | 'C' | 'D' | 'E'] || (shape === 'star' ? 'satin' : (sizeInches === 5 ? 'chrome' : 'satin'));
+    const isChromeShape = shape === 'star' || shape === 'heart' || shape === 'orbz';
+    const finish: BalloonFinish =
+      shape === 'bubble'
+        ? 'crystal'
+        : isChromeShape
+          ? 'chrome'
+          : (this.palette.finishes?.[slot as 'A' | 'B' | 'C' | 'D' | 'E'] || (sizeInches === 5 ? 'chrome' : 'satin'));
     const newPiece: BalloonPiece = {
       id: `p-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
       x: Math.round(x),
@@ -2864,12 +3001,37 @@ export class BalloonStudioModal {
       slot,
       finish,
       z: sizeInches === 5 ? 48 : 22,
+      ...(shape === 'bubble' ? { showKnot: true } : {}),
       source: 'user'
     };
     this.pieces.push(newPiece);
     this.selectedPieceIds.clear();
     this.selectedPieceIds.add(newPiece.id);
 
+    this.saveHistory();
+    this.renderCanvas();
+    this.renderSelectionDock();
+    this.setActiveTouchTool('adjust');
+  }
+
+  // Inserção de mini buquê flutuante 3x com fitilhos curvos prontos
+  private insertBouquetClusterAt(x: number, y: number): void {
+    const baseId = Date.now();
+    const activeSlots: BalloonSlot[] = (['A', 'B', 'C', 'D', 'E'] as const).slice(0, this.activeColorCount);
+    const bqGroupId = `grp-bq-${baseId}`;
+    const getFin = (s: BalloonSlot): BalloonFinish => this.palette.finishes?.[s] || 'satin';
+    const s0 = activeSlots[0] || 'A';
+    const s1 = activeSlots[1] || s0;
+    const s2 = activeSlots[2] || s0;
+    const tie = { x: Math.round(x), y: Math.round(y + 92) };
+    const bouquetPieces: BalloonPiece[] = [
+      { id: `bq-${baseId}-1`, x: Math.round(x - 32), y: Math.round(y - 4), sizeInches: 10, shape: 'round', slot: s1, finish: getFin(s1), z: 8, rotation: -12, taper: 0.16, showKnot: true, stringTo: { ...tie }, groupId: bqGroupId, source: 'user' },
+      { id: `bq-${baseId}-2`, x: Math.round(x + 32), y: Math.round(y - 10), sizeInches: 10, shape: 'round', slot: s2, finish: getFin(s2), z: 12, rotation: 13, taper: 0.16, showKnot: true, stringTo: { ...tie }, groupId: bqGroupId, source: 'user' },
+      { id: `bq-${baseId}-3`, x: Math.round(x), y: Math.round(y - 34), sizeInches: 12, shape: 'round', slot: s0, finish: getFin(s0), z: 20, rotation: 2, taper: 0.16, showKnot: true, stringTo: { ...tie }, groupId: bqGroupId, source: 'user' }
+    ];
+    this.pieces.push(...bouquetPieces);
+    this.selectedPieceIds.clear();
+    bouquetPieces.forEach((p) => this.selectedPieceIds.add(p.id));
     this.saveHistory();
     this.renderCanvas();
     this.renderSelectionDock();
@@ -3001,7 +3163,7 @@ export class BalloonStudioModal {
   private setSelectedPieceSize(size: BalloonSizeInches): void {
     this.selectedPieceIds.forEach((id) => {
       const p = this.pieces.find((x) => x.id === id);
-      if (p && p.shape !== 'star') {
+      if (p && p.shape !== 'star' && p.shape !== 'heart') {
         p.sizeInches = size;
         const orig = this.scaleOrigins.get(id);
         if (orig) orig.sizeInches = size;
@@ -3157,7 +3319,12 @@ export class BalloonStudioModal {
     this.closeBottomDrawer();
     this.closeAllSheets();
 
+    if (tmpl.recommendedBackdrop) {
+      this.backdropMode = tmpl.recommendedBackdrop;
+    }
+
     this.computeBaseViewBox();
+    this.renderStaticBackdrop(true);
     this.renderCanvas();
   }
 
@@ -3220,7 +3387,7 @@ export class BalloonStudioModal {
     const hours = Math.round((totalCount / 60) * 10) / 10;
     if (timeEl) timeEl.textContent = `~${hours}h`;
 
-    const slots: ('A' | 'B' | 'C' | 'D')[] = ['A', 'B', 'C', 'D'];
+    const slots: ('A' | 'B' | 'C' | 'D' | 'E')[] = ['A', 'B', 'C', 'D', 'E'];
     const finishLabel: Record<BalloonFinish, string> = {
       satin: 'Cetim',
       matte: 'Fosco',
@@ -3239,12 +3406,15 @@ export class BalloonStudioModal {
 
       const countsBySize: Record<BalloonSizeInches, number> = { 5: 0, 7: 0, 9: 0, 10: 0, 12: 0, 16: 0, 18: 0, 24: 0, 36: 0 };
       let starCount = 0;
+      let heartCount = 0;
+      let orbzCount = 0;
+      let bubbleCount = 0;
       piecesOfSlot.forEach((p) => {
-        if (p.shape === 'star') {
-          starCount++;
-        } else {
-          countsBySize[p.sizeInches]++;
-        }
+        if (p.shape === 'star') starCount++;
+        else if (p.shape === 'heart') heartCount++;
+        else if (p.shape === 'orbz') orbzCount++;
+        else if (p.shape === 'bubble') bubbleCount++;
+        else countsBySize[p.sizeInches]++;
       });
 
       const sizesBadges = ([36, 24, 18, 16, 12, 10, 9, 7, 5] as BalloonSizeInches[])
@@ -3253,10 +3423,10 @@ export class BalloonStudioModal {
           const qty = Math.ceil(countsBySize[sz] * mult);
           return `<span class="bs-size-badge">${sz}" · <u>${qty}</u></span>`;
         });
-      if (starCount > 0) {
-        const qtyStar = Math.ceil(starCount * mult);
-        sizesBadges.push(`<span class="bs-size-badge">⭐ 18" · <u>${qtyStar}</u></span>`);
-      }
+      if (starCount > 0) sizesBadges.push(`<span class="bs-size-badge">Estrela 18" · <u>${Math.ceil(starCount * mult)}</u></span>`);
+      if (heartCount > 0) sizesBadges.push(`<span class="bs-size-badge">Coração 18" · <u>${Math.ceil(heartCount * mult)}</u></span>`);
+      if (orbzCount > 0) sizesBadges.push(`<span class="bs-size-badge">Esfera 4D · <u>${Math.ceil(orbzCount * mult)}</u></span>`);
+      if (bubbleCount > 0) sizesBadges.push(`<span class="bs-size-badge">Bubble · <u>${Math.ceil(bubbleCount * mult)}</u></span>`);
       const sizesBadgesHtml = sizesBadges.join('');
 
       return `
@@ -3284,7 +3454,7 @@ export class BalloonStudioModal {
     text += `Medidas: ${stats.widthCm} cm × ${stats.heightCm} cm\n`;
     text += `Total: ${totalCount} balões ${this.includeSpareBalloons ? '(inclui 10% de reserva)' : ''}\n\n`;
 
-    const slots: ('A' | 'B' | 'C' | 'D')[] = ['A', 'B', 'C', 'D'];
+    const slots: ('A' | 'B' | 'C' | 'D' | 'E')[] = ['A', 'B', 'C', 'D', 'E'];
     const finishLabel: Record<BalloonFinish, string> = {
       satin: 'Cetim',
       matte: 'Fosco',
@@ -3301,20 +3471,24 @@ export class BalloonStudioModal {
 
       const countsBySize: Record<BalloonSizeInches, number> = { 5: 0, 7: 0, 9: 0, 10: 0, 12: 0, 16: 0, 18: 0, 24: 0, 36: 0 };
       let starCount = 0;
+      let heartCount = 0;
+      let orbzCount = 0;
+      let bubbleCount = 0;
       piecesOfSlot.forEach((p) => {
-        if (p.shape === 'star') {
-          starCount++;
-        } else {
-          countsBySize[p.sizeInches]++;
-        }
+        if (p.shape === 'star') starCount++;
+        else if (p.shape === 'heart') heartCount++;
+        else if (p.shape === 'orbz') orbzCount++;
+        else if (p.shape === 'bubble') bubbleCount++;
+        else countsBySize[p.sizeInches]++;
       });
 
       const sizesParts = ([36, 24, 18, 16, 12, 10, 9, 7, 5] as BalloonSizeInches[])
         .filter((sz) => countsBySize[sz] > 0)
         .map((sz) => `${sz}" × ${Math.ceil(countsBySize[sz] * mult)}`);
-      if (starCount > 0) {
-        sizesParts.push(`⭐ 18" × ${Math.ceil(starCount * mult)}`);
-      }
+      if (starCount > 0) sizesParts.push(`Estrela 18" × ${Math.ceil(starCount * mult)}`);
+      if (heartCount > 0) sizesParts.push(`Coração 18" × ${Math.ceil(heartCount * mult)}`);
+      if (orbzCount > 0) sizesParts.push(`Esfera 4D × ${Math.ceil(orbzCount * mult)}`);
+      if (bubbleCount > 0) sizesParts.push(`Bubble × ${Math.ceil(bubbleCount * mult)}`);
       const sizesStr = sizesParts.join(' · ');
 
       text += `• *${name}* (${finishLabel[fin]}): ${sizesStr}\n`;

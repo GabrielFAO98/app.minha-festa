@@ -72,12 +72,20 @@ export function buildBalloonStudioOverlayHtml(): string {
               </h3>
             </div>
 
-            <!-- GRID DOS 10 MODELOS REALISTAS (SEM TAGS) -->
+            <!-- FILTROS POR PORTE / USO -->
+            <div class="bs-gallery-cat-pills" id="bs-gallery-cat-pills" role="tablist" aria-label="Filtrar modelos por porte">
+              <button type="button" class="bs-gallery-cat-pill active" data-cat="todos">Todos (${BALLOON_STUDIO_TEMPLATES.length})</button>
+              <button type="button" class="bs-gallery-cat-pill" data-cat="pequenos">Pequenos &amp; Mesa</button>
+              <button type="button" class="bs-gallery-cat-pill" data-cat="paineis">Painéis</button>
+              <button type="button" class="bs-gallery-cat-pill" data-cat="grandes">Grandes</button>
+            </div>
+
+            <!-- GRID DOS MODELOS REALISTAS -->
             <div class="bs-gallery-grid" id="bs-gallery-templates-grid">
               ${BALLOON_STUDIO_TEMPLATES.map((tmpl) => {
                 const { svg } = renderArrangementSvg(tmpl.pieces, tmpl.palette, { pad: 16, hasFloorShadow: false, idPrefix: `gal-${tmpl.id}-` });
                 return `
-                  <div class="bs-template-card" data-template-id="${tmpl.id}">
+                  <div class="bs-template-card" data-template-id="${tmpl.id}" data-category="${tmpl.category || 'paineis'}">
                     <div class="bs-card-thumb">
                       ${svg}
                     </div>

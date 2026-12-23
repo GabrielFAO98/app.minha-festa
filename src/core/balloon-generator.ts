@@ -513,7 +513,9 @@ export function generateBalloonSVG(type: string, colors: string[] = ['#c97a8e', 
       A: colors[0] || studioTmpl.palette.A,
       B: colors[1] || studioTmpl.palette.B,
       C: colors[2] || studioTmpl.palette.C,
-      D: colors[3] || studioTmpl.palette.D
+      D: colors[3] || studioTmpl.palette.D,
+      E: colors[4] || studioTmpl.palette.E,
+      finishes: studioTmpl.palette.finishes
     };
     return renderArrangementSvg(studioTmpl.pieces, pal, { hasFloorShadow: false }).svg;
   }

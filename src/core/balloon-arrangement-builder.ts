@@ -1,5 +1,7 @@
-// Construtor Paramétrico e Físico de Arranjos Orgânicos Realistas de Balões
+// Construtor de Modelos Realistas de Balões (Anatomia Real "Pegue e Monte")
 // Calibrado na escala real do Ateliê (1 px = 0.52 cm, piso y = 510, centro painel x = 185)
+// Regras de ouro: espessura de ~2 balões, esferas redondas nas guirlandas, pera+nó só nos buquês,
+// tufos monocromáticos de 5" nos vãos internos e pontas embicadas sem buracos.
 
 import type {
   BackdropGuideMode,
@@ -7,6 +9,7 @@ import type {
   BalloonModelTemplate,
   BalloonPaletteConfig,
   BalloonPiece,
+  BalloonShape,
   BalloonSizeInches,
   BalloonSlot,
   BalloonTemplateCategory
@@ -26,660 +29,98 @@ const RADIUS_MAP: Record<BalloonSizeInches, number> = {
 
 const CM_PER_PX = 0.52;
 
-interface Vec2 {
-  x: number;
-  y: number;
+/** Converte raio em pixels (da anatomia real) para a polegada comercial mais próxima */
+function radiusToInches(r: number): BalloonSizeInches {
+  if (r <= 14) return 5;
+  if (r <= 18) return 7;
+  if (r <= 21) return 9;
+  if (r <= 25) return 10;
+  if (r <= 32) return 12;
+  if (r <= 39) return 16;
+  if (r <= 48) return 18;
+  return 24;
 }
 
-interface SpineSample {
-  t: number;
-  x: number;
-  y: number;
-  tx: number; // tangente unitária
-  ty: number;
-  nx: number; // normal unitária (perpendicular à esquerda da tangente)
-  ny: number;
-  halfWidth: number;
+interface ExtraPieceOpts {
+  shape?: BalloonShape;
+  rot?: number;
+  finish?: BalloonFinish;
+  glitterColor?: string;
+  showKnot?: boolean;
+  stringTo?: { x: number; y: number };
+  taper?: number;
 }
 
-interface AnchorSpec {
-  /** Posição normalizada ao longo da espinha (0..1) */
-  t: number;
-  /** Deslocamento normal em fração do halfWidth (-1..1) */
-  normalFrac: number;
-  sizeInches: BalloonSizeInches;
-  slot?: BalloonSlot;
-  z?: number;
-}
-
-interface OrganicGarlandSpec {
-  seed: number;
-  /** Função que retorna ponto (x, y) da espinha para t em [0, 1] */
-  spine: (t: number) => Vec2;
-  /** Meia-largura orgânica (em px) ao longo da espinha para t em [0, 1] */
-  widthProfile: (t: number) => number;
-  /** Balões grandes estruturais (16", 18", 24") ancorados nos pontos de volume */
-  anchors?: AnchorSpec[];
-  /** Quantidade aproximada de balões do corpo (7", 9", 10", 12") */
-  bodyCount: number;
-  /** Quantidade de mini tufos (rosetas orgânicas de 3 balões 5") encaixados nas cavidades */
-  microClusterCount: number;
-  /** Limite opcional de piso (nenhum balão desce abaixo de floorY) */
-  floorY?: number;
-  /** Limite de densidade / aperto (menor = mais fechado sem buracos; padrão 0.78) */
-  packTightness?: number;
-  /** Quantidade de passos de relaxamento físico (padrão 28) */
-  relaxSteps?: number;
-  /** Se true, permite balões menores (5", 7", 9") dominarem o corpo para arranjos delicados/pequenos */
-  compactSizes?: boolean;
-  /** Modo de cor inicial ('mesclado' | 'blocos' | 'suave') */
-  colorStyle?: 'mesclado' | 'blocos' | 'suave';
-  /** Distribuição de slots de corpo (padrão ['A', 'B', 'D']) */
-  bodySlots?: BalloonSlot[];
-  /** Slot de acento metálico/destaque (padrão 'C') */
-  accentSlot?: BalloonSlot;
-  /** Proporção aproximada de balões de acento (0..0.3, padrão 0.14) */
-  accentRatio?: number;
-}
-
-// PRNG determinístico (Mulberry32)
-function createRng(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function clamp(v: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, v));
-}
-
-function lerp(a: number, b: number, t: number): number {
-  return a + (b - a) * t;
-}
-
-function cubicBezier(p0: Vec2, p1: Vec2, p2: Vec2, p3: Vec2, t: number): Vec2 {
-  const mt = 1 - t;
-  const mt2 = mt * mt;
-  const t2 = t * t;
-  return {
-    x: mt2 * mt * p0.x + 3 * mt2 * t * p1.x + 3 * mt * t2 * p2.x + t2 * t * p3.x,
-    y: mt2 * mt * p0.y + 3 * mt2 * t * p1.y + 3 * mt * t2 * p2.y + t2 * t * p3.y
-  };
-}
-
-function polylineBezier(segments: [Vec2, Vec2, Vec2, Vec2][], t: number): Vec2 {
-  const n = segments.length;
-  const scaled = clamp(t, 0, 1) * n;
-  const idx = Math.min(n - 1, Math.floor(scaled));
-  const localT = scaled - idx;
-  const [p0, p1, p2, p3] = segments[idx];
-  return cubicBezier(p0, p1, p2, p3, localT);
-}
-
-// Envelope suave por pontos-chave (t, halfWidth) com interpolação cosseno
-function smoothEnvelope(keyframes: [number, number][]): (t: number) => number {
-  return (t: number) => {
-    const tc = clamp(t, 0, 1);
-    if (tc <= keyframes[0][0]) return keyframes[0][1];
-    for (let i = 0; i < keyframes.length - 1; i++) {
-      const [t0, w0] = keyframes[i];
-      const [t1, w1] = keyframes[i + 1];
-      if (tc <= t1) {
-        const u = (tc - t0) / Math.max(0.0001, t1 - t0);
-        const s = (1 - Math.cos(u * Math.PI)) * 0.5;
-        return lerp(w0, w1, s);
-      }
-    }
-    return keyframes[keyframes.length - 1][1];
-  };
-}
-
-function sampleSpine(
-  spineFn: (t: number) => Vec2,
-  widthFn: (t: number) => number,
-  steps: number = 96
-): SpineSample[] {
-  // Amostra bruta e reparametriza por comprimento de arco para distribuição uniforme
-  const rawPts: Vec2[] = [];
-  const cumLen: number[] = [0];
-  const rawN = steps * 2;
-  for (let i = 0; i <= rawN; i++) {
-    const pt = spineFn(i / rawN);
-    rawPts.push(pt);
-    if (i > 0) {
-      cumLen.push(cumLen[i - 1] + Math.hypot(pt.x - rawPts[i - 1].x, pt.y - rawPts[i - 1].y));
-    }
-  }
-  const totalLen = Math.max(1, cumLen[rawN]);
-
-  const evalAtArcFrac = (sFrac: number): Vec2 => {
-    const target = clamp(sFrac, 0, 1) * totalLen;
-    let lo = 0;
-    let hi = rawN;
-    while (lo < hi - 1) {
-      const mid = (lo + hi) >> 1;
-      if (cumLen[mid] <= target) lo = mid;
-      else hi = mid;
-    }
-    const segLen = Math.max(0.0001, cumLen[hi] - cumLen[lo]);
-    const local = (target - cumLen[lo]) / segLen;
-    return {
-      x: lerp(rawPts[lo].x, rawPts[hi].x, local),
-      y: lerp(rawPts[lo].y, rawPts[hi].y, local)
-    };
-  };
-
-  const samples: SpineSample[] = [];
-  for (let i = 0; i <= steps; i++) {
-    const t = i / steps;
-    const p = evalAtArcFrac(t);
-    const pPrev = evalAtArcFrac(Math.max(0, t - 0.008));
-    const pNext = evalAtArcFrac(Math.min(1, t + 0.008));
-    const dx = pNext.x - pPrev.x;
-    const dy = pNext.y - pPrev.y;
-    const len = Math.max(0.0001, Math.hypot(dx, dy));
-    const tx = dx / len;
-    const ty = dy / len;
-    samples.push({
-      t,
-      x: p.x,
-      y: p.y,
-      tx,
-      ty,
-      nx: -ty,
-      ny: tx,
-      halfWidth: widthFn(t)
-    });
-  }
-  return samples;
-}
-
-function getSampleAt(samples: SpineSample[], t: number): SpineSample {
-  const idx = clamp(Math.round(t * (samples.length - 1)), 0, samples.length - 1);
-  return samples[idx];
-}
-
-function projectOntoSpine(samples: SpineSample[], x: number, y: number): {
-  sample: SpineSample;
-  signedNormal: number;
-  distSq: number;
-} {
-  let bestIdx = 0;
-  let bestDistSq = Infinity;
-  for (let i = 0; i < samples.length; i++) {
-    const dx = x - samples[i].x;
-    const dy = y - samples[i].y;
-    const d2 = dx * dx + dy * dy;
-    if (d2 < bestDistSq) {
-      bestDistSq = d2;
-      bestIdx = i;
-    }
-  }
-  const s = samples[bestIdx];
-  const signedNormal = (x - s.x) * s.nx + (y - s.y) * s.ny;
-  return { sample: s, signedNormal, distSq: bestDistSq };
-}
-
-interface SimNode {
-  id: string;
-  x: number;
-  y: number;
-  z: number;
-  sizeInches: BalloonSizeInches;
-  r: number;
-  slot: BalloonSlot;
-  kind: 'anchor' | 'body' | 'tip' | 'micro';
-  t: number;
-  normalSign: number;
-  pinned?: boolean;
-  rotation: number;
-  taper: number;
-}
-
-/**
- * Gera uma guirlanda/arco orgânico com empacotamento físico relaxado,
- * volume esculpido sem buracos, profundidade 3D contínua e micro-clusters encaixados.
- */
-function buildOrganicGarland(spec: OrganicGarlandSpec, palette: BalloonPaletteConfig): BalloonPiece[] {
-  const rng = createRng(spec.seed);
-  const samples = sampleSpine(spec.spine, spec.widthProfile, 100);
-  const tightness = spec.packTightness ?? 0.78;
-  const relaxSteps = spec.relaxSteps ?? 30;
-  const bodySlots: BalloonSlot[] = spec.bodySlots ?? ['A', 'B', 'D'];
-  const accentSlot: BalloonSlot = spec.accentSlot ?? 'C';
-  const accentRatio = spec.accentRatio ?? 0.14;
-  const compact = Boolean(spec.compactSizes);
-
-  const nodes: SimNode[] = [];
+function createAnatomyBuilder(
+  palette: BalloonPaletteConfig,
+  dx: number = 0,
+  dy: number = 0,
+  prefix: string = 'p'
+) {
+  const pieces: BalloonPiece[] = [];
   let seq = 1;
 
-  // 1. Posicionar balões estruturais grandes (ancoragem de volume)
-  if (spec.anchors) {
-    for (const anc of spec.anchors) {
-      const s = getSampleAt(samples, anc.t);
-      const offset = anc.normalFrac * s.halfWidth * 0.62;
-      const r = RADIUS_MAP[anc.sizeInches];
-      const ax = s.x + s.nx * offset;
-      let ay = s.y + s.ny * offset;
-      if (spec.floorY !== undefined && ay + r > spec.floorY) {
-        ay = spec.floorY - r;
-      }
-      nodes.push({
-        id: `a${seq++}`,
-        x: ax,
-        y: ay,
-        z: anc.z ?? -10,
-        sizeInches: anc.sizeInches,
-        r,
-        slot: anc.slot ?? bodySlots[seq % bodySlots.length],
-        kind: 'anchor',
-        t: anc.t,
-        normalSign: Math.sign(anc.normalFrac) || 1,
-        pinned: true,
-        rotation: Math.round((rng() - 0.5) * 26),
-        taper: 0.05 + rng() * 0.04
-      });
+  const resolveFinish = (slot: BalloonSlot, override?: BalloonFinish): BalloonFinish => {
+    if (override) return override;
+    if (slot !== 'custom' && palette.finishes && palette.finishes[slot]) {
+      return palette.finishes[slot]!;
     }
-  }
-
-  // 2. Semear balões do corpo ao longo da espinha proporcionalmente à área local (halfWidth)
-  // Isso evita aglomeração nas pontas finas e garante preenchimento rico nas zonas volumosas!
-  const cdf: number[] = [0];
-  for (let i = 1; i < samples.length; i++) {
-    const wAvg = (samples[i - 1].halfWidth + samples[i].halfWidth) * 0.5;
-    const segD = Math.hypot(samples[i].x - samples[i - 1].x, samples[i].y - samples[i - 1].y);
-    // Peso proporcional à área da faixa (com piso mínimo para cobrir pontas delicadas)
-    cdf.push(cdf[i - 1] + segD * Math.pow(Math.max(12, wAvg), 1.12));
-  }
-  const totalWeight = cdf[cdf.length - 1];
-
-  const sampleTByWeight = (u: number): number => {
-    const target = clamp(u, 0, 1) * totalWeight;
-    let lo = 0;
-    let hi = cdf.length - 1;
-    while (lo < hi - 1) {
-      const mid = (lo + hi) >> 1;
-      if (cdf[mid] <= target) lo = mid;
-      else hi = mid;
-    }
-    return lo / (samples.length - 1);
+    return 'satin';
   };
 
-  for (let i = 0; i < spec.bodyCount; i++) {
-    // Stratificação + leve jitter orgânico ao longo da espinha
-    const baseU = (i + 0.15 + rng() * 0.7) / spec.bodyCount;
-    const t = sampleTByWeight(baseU);
-    const s = getSampleAt(samples, t);
-    const hw = s.halfWidth;
-
-    // Escolhe tamanho comercial realista proporcional à meia-largura local da guirlanda
-    let sizeInches: BalloonSizeInches;
-    if (compact) {
-      if (hw >= 32) {
-        sizeInches = rng() < 0.30 ? 12 : rng() < 0.72 ? 10 : 9;
-      } else if (hw >= 22) {
-        sizeInches = rng() < 0.42 ? 10 : rng() < 0.80 ? 9 : 7;
-      } else if (hw >= 14) {
-        sizeInches = rng() < 0.55 ? 7 : 5;
-      } else {
-        sizeInches = 5;
-      }
-    } else {
-      if (hw >= 46) {
-        sizeInches = rng() < 0.44 ? 12 : rng() < 0.78 ? 10 : 9;
-      } else if (hw >= 33) {
-        sizeInches = rng() < 0.28 ? 12 : rng() < 0.68 ? 10 : 9;
-      } else if (hw >= 22) {
-        sizeInches = rng() < 0.45 ? 9 : 7;
-      } else if (hw >= 14) {
-        sizeInches = rng() < 0.68 ? 7 : 5;
-      } else {
-        sizeInches = 5;
-      }
-    }
-
-    const r = RADIUS_MAP[sizeInches];
-    // Distribuição transversal: alternando lados + centro para zero buracos no eixo
-    const sidePattern = i % 3 === 0 ? 0 : (i % 3 === 1 ? 1 : -1);
-    const jitterN = (rng() - 0.5) * 0.55;
-    const maxOffset = Math.max(2, hw - r * 0.38);
-    const nOffset = clamp((sidePattern * 0.58 + jitterN) * maxOffset, -maxOffset, maxOffset);
-
-    let bx = s.x + s.nx * nOffset + s.tx * (rng() - 0.5) * 8;
-    let by = s.y + s.ny * nOffset + s.ty * (rng() - 0.5) * 8;
-    if (spec.floorY !== undefined && by + r > spec.floorY) {
-      by = spec.floorY - r;
-    }
-
-    // Camadas de profundidade naturais: balões do núcleo central mais à frente, bordas traseiras mais atrás
-    const radialFrac = Math.abs(nOffset) / Math.max(1, maxOffset);
-    const baseZ = Math.round((1 - radialFrac * 0.9) * 18 - 4 + (rng() - 0.5) * 14);
-
-    nodes.push({
-      id: `b${seq++}`,
-      x: bx,
-      y: by,
-      z: baseZ,
+  const add = (
+    x: number,
+    y: number,
+    rOrSize: number,
+    slot: BalloonSlot,
+    z: number,
+    extra: ExtraPieceOpts = {},
+    isInches: boolean = false
+  ) => {
+    const sizeInches = isInches ? (rOrSize as BalloonSizeInches) : radiusToInches(rOrSize);
+    const shape = extra.shape ?? 'round';
+    const px = Math.round(x + dx);
+    const py = Math.round(y + dy);
+    const rot = extra.rot !== undefined ? Math.round(extra.rot) : ((seq * 13) % 21) - 10;
+    pieces.push({
+      id: `${prefix}${seq++}`,
+      x: px,
+      y: py,
+      z: Math.round(z),
       sizeInches,
-      r,
-      slot: bodySlots[0],
-      kind: hw < 18 ? 'tip' : 'body',
-      t,
-      normalSign: Math.sign(nOffset) || 1,
-      rotation: Math.round((rng() - 0.5) * 34),
-      taper: 0.05 + rng() * 0.05
+      shape,
+      slot,
+      finish: resolveFinish(slot, extra.finish),
+      ...(extra.glitterColor ? { glitterColor: extra.glitterColor } : {}),
+      rotation: rot,
+      taper: extra.taper ?? (extra.showKnot ? 0.16 : 0.05),
+      ...(extra.showKnot ? { showKnot: true } : {}),
+      ...(extra.stringTo
+        ? { stringTo: { x: Math.round(extra.stringTo.x + dx), y: Math.round(extra.stringTo.y + dy) } }
+        : {})
     });
-  }
+  };
 
-  // 3. Relaxamento físico (circle-packing orgânico com atração suave para fechar vãos + contenção na espinha)
-  for (let step = 0; step < relaxSteps; step++) {
-    const damp = 1 - step / (relaxSteps + 8);
-
-    // 3a. Interação par-a-par
-    for (let i = 0; i < nodes.length; i++) {
-      const a = nodes[i];
-      for (let j = i + 1; j < nodes.length; j++) {
-        const b = nodes[j];
-        const dx = b.x - a.x;
-        const dy = b.y - a.y;
-        const dist = Math.hypot(dx, dy) || 0.01;
-        const sumR = a.r + b.r;
-        const desired = sumR * tightness;
-
-        // Repulsão forte quando muito sobrepostos
-        if (dist < desired) {
-          const push = (desired - dist) * 0.42 * damp;
-          const ux = dx / dist;
-          const uy = dy / dist;
-          const wa = a.pinned ? 0.14 : (b.pinned ? 0.86 : 0.5);
-          const wb = 1 - wa;
-          a.x -= ux * push * wa;
-          a.y -= uy * push * wa;
-          b.x += ux * push * wb;
-          b.y += uy * push * wb;
-        } else if (dist < sumR * 1.18 && !a.pinned && !b.pinned) {
-          // Atração suave entre vizinhos próximos para fechar frestas e eliminar buracos brancos!
-          const pull = (dist - desired) * 0.055 * damp;
-          const ux = dx / dist;
-          const uy = dy / dist;
-          a.x += ux * pull;
-          a.y += uy * pull;
-          b.x -= ux * pull;
-          b.y -= uy * pull;
-        }
-      }
-    }
-
-    // 3b. Contenção suave no envelope esculpido da espinha + limite de piso
-    for (const n of nodes) {
-      if (n.pinned) {
-        if (spec.floorY !== undefined && n.y + n.r > spec.floorY) {
-          n.y = spec.floorY - n.r;
-        }
-        continue;
-      }
-      const proj = projectOntoSpine(samples, n.x, n.y);
-      n.t = proj.sample.t;
-      const limit = Math.max(4, proj.sample.halfWidth - n.r * 0.22);
-      if (Math.abs(proj.signedNormal) > limit) {
-        const excess = Math.abs(proj.signedNormal) - limit;
-        const dir = Math.sign(proj.signedNormal) || 1;
-        n.x -= proj.sample.nx * dir * excess * 0.55;
-        n.y -= proj.sample.ny * dir * excess * 0.55;
-      }
-      if (spec.floorY !== undefined && n.y + n.r > spec.floorY) {
-        n.y = spec.floorY - n.r;
-      }
-    }
-  }
-
-  // Atualizar t final após relaxamento
-  for (const n of nodes) {
-    const proj = projectOntoSpine(samples, n.x, n.y);
-    n.t = proj.sample.t;
-    n.normalSign = Math.sign(proj.signedNormal) || 1;
-  }
-
-  // 4. Verificação de continuidade anti-buracos ao longo da espinha:
-  // Garante que nenhum ponto central da espinha fique descoberto!
-  const spineCheckSteps = 32;
-  for (let i = 1; i < spineCheckSteps; i++) {
-    const t = i / spineCheckSteps;
-    const s = getSampleAt(samples, t);
-    if (s.halfWidth < 13) continue;
-    const covered = nodes.some((n) => Math.hypot(n.x - s.x, n.y - s.y) < n.r * 0.88);
-    if (!covered) {
-      const fillSize: BalloonSizeInches = s.halfWidth >= 26 ? 10 : (s.halfWidth >= 18 ? 7 : 5);
-      const r = RADIUS_MAP[fillSize];
-      let fy = s.y;
-      if (spec.floorY !== undefined && fy + r > spec.floorY) fy = spec.floorY - r;
-      nodes.push({
-        id: `f${seq++}`,
-        x: s.x,
-        y: fy,
-        z: -4,
-        sizeInches: fillSize,
-        r,
-        slot: bodySlots[seq % bodySlots.length],
-        kind: 'body',
-        t,
-        normalSign: 0,
-        rotation: Math.round((rng() - 0.5) * 20),
-        taper: 0.06
-      });
-    }
-  }
-
-  // 5. Atribuir cores harmônicas ao corpo e âncoras (antes das rosetas 5" para que contrastem limpo!)
-  const structural = [...nodes].sort((a, b) => a.t - b.t);
-  const colorStyle = spec.colorStyle ?? 'mesclado';
-
-  if (colorStyle === 'blocos') {
-    const blockOrder: BalloonSlot[] = bodySlots.length >= 3 ? [bodySlots[0], bodySlots[2], bodySlots[1]] : bodySlots;
-    for (const n of structural) {
-      const wave = Math.sin(n.t * 14 + n.normalSign * 0.8) * 0.03;
-      const idx = clamp(Math.floor((n.t + wave) * blockOrder.length), 0, blockOrder.length - 1);
-      n.slot = blockOrder[idx];
-    }
-  } else if (colorStyle === 'suave') {
-    for (const n of structural) {
-      const idx = clamp(Math.floor(n.t * bodySlots.length), 0, bodySlots.length - 1);
-      n.slot = bodySlots[idx];
-    }
-  } else {
-    // Ritmo orgânico em duplas/trios harmoniosos (como decoradores profissionais amarram clusters!)
-    const clusterSize = 3;
-    const pattern = bodySlots.length >= 3
-      ? [bodySlots[0], bodySlots[0], bodySlots[1], bodySlots[2], bodySlots[1], bodySlots[0], bodySlots[2], bodySlots[1]]
-      : [bodySlots[0], bodySlots[0], bodySlots[1], bodySlots[1]];
-
-    structural.forEach((n, idx) => {
-      if (n.kind === 'anchor') {
-        // Balões gigantes alternam entre cores principais (nunca dois gigantes iguais colados)
-        n.slot = bodySlots[idx % bodySlots.length];
-        return;
-      }
-      const grp = Math.floor(idx / clusterSize);
-      const local = idx % clusterSize;
-      n.slot = pattern[(grp + local) % pattern.length];
+  const tuft = (
+    cx: number,
+    cy: number,
+    slot: BalloonSlot,
+    baseZ: number,
+    offsets: [number, number, number, number][]
+  ) => {
+    offsets.forEach(([ox, oy, r, dz], i) => {
+      add(cx + ox, cy + oy, r, slot, baseZ + dz, { rot: (i - 2) * 8 });
     });
+  };
 
-    // Suavizar manchas muito grandes (>3 vizinhos iguais colados)
-    for (let pass = 0; pass < 2; pass++) {
-      for (const n of structural) {
-        if (n.kind === 'anchor') continue;
-        const neighs = structural.filter(
-          (o) => o.id !== n.id && Math.hypot(o.x - n.x, o.y - n.y) < (n.r + o.r) * 0.98
-        );
-        const sameCnt = neighs.filter((o) => o.slot === n.slot).length;
-        if (sameCnt >= 3) {
-          let bestS = n.slot;
-          let bestCnt = sameCnt;
-          for (const cand of bodySlots) {
-            const c = neighs.filter((o) => o.slot === cand).length;
-            if (c < bestCnt) {
-              bestCnt = c;
-              bestS = cand;
-            }
-          }
-          n.slot = bestS;
-        }
-      }
-    }
-
-    // Inserir balões de acento metálico/destaque (Slot C) bem espaçados em proporção elegante (~12-16%)
-    if (accentRatio > 0) {
-      const targetAccentCount = Math.max(2, Math.round(structural.length * accentRatio));
-      const chosenAccents: SimNode[] = [];
-      for (let k = 0; k < targetAccentCount; k++) {
-        const targetT = (k + 0.5) / targetAccentCount;
-        const wantSide = k % 2 === 0 ? 1 : -1;
-        let best: SimNode | null = null;
-        let bestScore = -Infinity;
-        for (const cand of structural) {
-          if (cand.kind === 'anchor' || cand.sizeInches >= 16) continue;
-          if (cand.slot === accentSlot) continue;
-          if (chosenAccents.some((a) => Math.hypot(a.x - cand.x, a.y - cand.y) < 62)) continue;
-          const dt = Math.abs(cand.t - targetT);
-          if (dt > 0.22) continue;
-          const score = -dt * 3 + (cand.normalSign === wantSide ? 0.25 : 0) + (cand.z > 0 ? 0.2 : 0) + (cand.sizeInches === 9 || cand.sizeInches === 7 ? 0.15 : 0);
-          if (score > bestScore) {
-            bestScore = score;
-            best = cand;
-          }
-        }
-        if (best) {
-          best.slot = accentSlot;
-          best.z = Math.max(best.z, 12);
-          chosenAccents.push(best);
-        }
-      }
-    }
-  }
-
-  // 6. Tufos orgânicos de 5" (rosetas delicadas de 3 balões) encaixados em cavidades reais entre balões maiores!
-  const microCenters: Vec2[] = [];
-  const microNodes: SimNode[] = [];
-  const microTarget = spec.microClusterCount;
-
-  // Encontrar pares de balões grandes/médios adjacentes para achar verdadeiras frestas (valleys)
-  interface Pocket {
-    x: number;
-    y: number;
-    t: number;
-    dominantSlot: BalloonSlot;
-    score: number;
-  }
-  const pockets: Pocket[] = [];
-  for (let i = 0; i < structural.length; i++) {
-    const a = structural[i];
-    if (a.sizeInches < 9) continue;
-    for (let j = i + 1; j < structural.length; j++) {
-      const b = structural[j];
-      if (b.sizeInches < 9) continue;
-      const dist = Math.hypot(b.x - a.x, b.y - a.y);
-      const sumR = a.r + b.r;
-      if (dist > sumR * 0.52 && dist < sumR * 1.05) {
-        // Ponto na junção entre os dois balões
-        const wA = b.r / sumR;
-        const px = a.x * wA + b.x * (1 - wA);
-        const py = a.y * wA + b.y * (1 - wA);
-        if (spec.floorY !== undefined && py > spec.floorY - 14) continue;
-        const proj = projectOntoSpine(samples, px, py);
-        if (proj.sample.halfWidth < 18) continue;
-        const bigBonus = (a.sizeInches >= 16 || b.sizeInches >= 16) ? 1.8 : 0.7;
-        const zBonus = Math.max(a.z, b.z) > 2 ? 0.6 : 0;
-        pockets.push({
-          x: px,
-          y: py,
-          t: proj.sample.t,
-          dominantSlot: a.sizeInches >= b.sizeInches ? a.slot : b.slot,
-          score: bigBonus + zBonus + (1 - Math.abs(proj.signedNormal) / Math.max(1, proj.sample.halfWidth)) * 0.6
-        });
-      }
-    }
-  }
-
-  // Selecionar cavidades bem distribuídas ao longo da espinha (nunca amontoadas!)
-  for (let k = 0; k < microTarget; k++) {
-    const targetT = (k + 0.5) / microTarget;
-    let bestPocket: Pocket | null = null;
-    let bestScore = -Infinity;
-    for (const pk of pockets) {
-      if (microCenters.some((c) => Math.hypot(c.x - pk.x, c.y - pk.y) < 58)) continue;
-      const dt = Math.abs(pk.t - targetT);
-      if (dt > 0.22) continue;
-      const sc = pk.score - dt * 6;
-      if (sc > bestScore) {
-        bestScore = sc;
-        bestPocket = pk;
-      }
-    }
-    if (!bestPocket) continue;
-    microCenters.push({ x: bestPocket.x, y: bestPocket.y });
-
-    // Cor do tufo: contrasta suavemente com os balões encostados (1 a cada 3 tufos usa acento C)
-    let microSlot: BalloonSlot;
-    if (accentRatio > 0 && (k % 3 === 1 || (microTarget <= 2 && k === 0))) {
-      microSlot = accentSlot;
-    } else {
-      const alts = bodySlots.filter((s) => s !== bestPocket!.dominantSlot);
-      microSlot = alts[k % Math.max(1, alts.length)] ?? bodySlots[0];
-    }
-
-    const baseAng = rng() * Math.PI * 2;
-    const trioOffsets = [
-      { a: baseAng, d: 9.2 },
-      { a: baseAng + 2.08, d: 9.2 },
-      { a: baseAng + 4.18, d: 9.2 }
-    ];
-    trioOffsets.forEach((off, idx) => {
-      let mx = bestPocket!.x + Math.cos(off.a) * off.d;
-      let my = bestPocket!.y + Math.sin(off.a) * off.d;
-      if (spec.floorY !== undefined && my + 12 > spec.floorY) my = spec.floorY - 12;
-      microNodes.push({
-        id: `m${seq++}`,
-        x: mx,
-        y: my,
-        z: 36 + idx * 3,
-        sizeInches: 5,
-        r: 12,
-        slot: microSlot,
-        kind: 'micro',
-        t: bestPocket!.t,
-        normalSign: 0,
-        rotation: Math.round((rng() - 0.5) * 30),
-        taper: 0.06
-      });
-    });
-  }
-
-  // Converter SimNodes para BalloonPiece final
-  const allNodes = [...nodes, ...microNodes];
-  return allNodes.map((n) => {
-    const fin: BalloonFinish = (palette.finishes && palette.finishes[n.slot as 'A' | 'B' | 'C' | 'D' | 'E']) || 'satin';
-    return {
-      id: n.id,
-      x: Math.round(n.x),
-      y: Math.round(n.y),
-      z: Math.round(n.z),
-      sizeInches: n.sizeInches,
-      shape: 'round',
-      slot: n.slot,
-      finish: fin,
-      rotation: n.rotation,
-      taper: Number(n.taper.toFixed(3))
-    };
-  });
+  return { pieces, add, tuft };
 }
 
 function measureDimensionsCm(pieces: BalloonPiece[]): { widthCm: number; heightCm: number } {
-  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
   for (const p of pieces) {
     const r = RADIUS_MAP[p.sizeInches] || 28;
     minX = Math.min(minX, p.x - r);
@@ -693,8 +134,8 @@ function measureDimensionsCm(pieces: BalloonPiece[]): { widthCm: number; heightC
       maxY = Math.max(maxY, p.stringTo.y);
     }
   }
-  const bw = isFinite(minX) ? (maxX - minX + 40) : 100;
-  const bh = isFinite(minY) ? (maxY - minY + 40) : 100;
+  const bw = isFinite(minX) ? maxX - minX + 36 : 100;
+  const bh = isFinite(minY) ? maxY - minY + 36 : 100;
   return {
     widthCm: Math.round(bw * CM_PER_PX),
     heightCm: Math.round(bh * CM_PER_PX)
@@ -725,752 +166,988 @@ function makeTemplate(cfg: {
 }
 
 // ============================================================================
-// CONSTRUTORES ESPECIAIS (BUQUÊ FLUTUANTE, CENTRO DE MESA, COLUNA COM BUBBLE)
+// 1. MEIO ARCO PAINEL REDONDO (modelo-demi-arco) — Ø 1,50 m (cx=185, cy=289)
 // ============================================================================
+function buildDemiArcoPieces(palette: BalloonPaletteConfig): BalloonPiece[] {
+  // Alinhamento preciso no guia Painel Redondo Ø 1,50 m (dx=-43, dy=+34)
+  const { pieces, add, tuft } = createAnatomyBuilder(palette, -43, 34, 'dm');
 
+  // Camada traseira de fechamento (zero frestas!)
+  add(126, 368, 28, 'D', -16);
+  add(102, 294, 28, 'A', -16);
+  add(114, 206, 28, 'D', -16);
+  add(176, 128, 30, 'D', -16);
+  add(254, 92, 28, 'D', -16);
+  add(310, 110, 22, 'B', -14);
+  add(184, 424, 24, 'B', -14);
+
+  // Coroa externa (7 balões grandes 16"–18")
+  add(112, 386, 43, 'A', 4);
+  add(78, 308, 43, 'B', 2);
+  add(74, 226, 45, 'D', 0);
+  add(112, 150, 44, 'B', 4);
+  add(194, 98, 45, 'A', 8);
+  add(264, 104, 35, 'B', 6);
+  add(304, 86, 27, 'A', 2);
+
+  // Fileira interna triangular
+  add(126, 336, 29, 'D', 12);
+  add(162, 362, 27, 'B', 14);
+  add(176, 320, 26, 'B', 10);
+  add(140, 298, 24, 'D', 12);
+  add(116, 270, 31, 'A', 14);
+  add(172, 272, 25, 'D', 8);
+  add(144, 232, 25, 'B', 12);
+  add(136, 196, 29, 'A', 14);
+  add(176, 174, 26, 'D', 10);
+  add(194, 152, 31, 'B', 16);
+  add(242, 148, 27, 'D', 14);
+  add(284, 148, 28, 'A', 10);
+
+  // Ponta superior direita embicada
+  add(324, 118, 28, 'D', 14);
+  add(344, 102, 19, 'B', 8);
+  add(350, 130, 18, 'A', 6);
+  add(366, 112, 13, 'C', 4);
+  add(364, 96, 12, 'A', 2);
+
+  // Ponta inferior direita embicada
+  add(162, 412, 32, 'D', 14);
+  add(202, 392, 28, 'A', 12);
+  add(220, 424, 25, 'B', 10);
+  add(248, 412, 21, 'D', 12);
+  add(266, 426, 16, 'A', 8);
+  add(280, 418, 12, 'C', 6);
+  add(278, 434, 11, 'D', 4);
+
+  // 6 Tufos monocromáticos 5" nos vãos internos
+  tuft(194, 386, 'C', 26, [[-9, -6, 13, 2], [8, -7, 13, 4], [-1, 6, 13, 6], [13, 4, 12, 3], [-11, 7, 11, 1]]);
+  tuft(166, 322, 'B', 26, [[-9, -7, 13, 4], [8, -5, 13, 6], [-3, 7, 13, 3], [10, 7, 12, 2]]);
+  tuft(154, 276, 'C', 26, [[-9, -5, 13, 4], [6, -8, 13, 6], [13, 4, 12, 3], [-2, 7, 13, 5]]);
+  tuft(172, 212, 'B', 26, [[-9, -6, 13, 4], [6, -9, 13, 2], [11, 4, 13, 5], [-2, 8, 13, 6], [-12, 7, 11, 1]]);
+  tuft(216, 166, 'C', 26, [[-9, -6, 13, 5], [8, -7, 13, 3], [-2, 7, 13, 6], [11, 5, 12, 4], [-12, 6, 11, 1]]);
+  tuft(284, 130, 'B', 26, [[-9, -7, 13, 4], [6, -9, 13, 6], [13, 2, 12, 3], [0, 6, 13, 5], [-11, 6, 11, 2]]);
+
+  return pieces;
+}
+
+// ============================================================================
+// 2. ARCO ORGÂNICO EM L (modelo-arco-l-luxo) — Painel Romano (left=89, floor=510)
+// ============================================================================
+function buildArcoLPieces(palette: BalloonPaletteConfig): BalloonPiece[] {
+  const { pieces, add, tuft } = createAnatomyBuilder(palette, -4, 46, 'al');
+
+  // Traseiros de fechamento
+  add(118, 420, 32, 'D', -16);
+  add(102, 342, 32, 'A', -16);
+  add(102, 266, 32, 'D', -16);
+  add(110, 186, 32, 'B', -16);
+  add(168, 128, 32, 'D', -16);
+  add(246, 126, 28, 'A', -16);
+  add(308, 126, 22, 'D', -14);
+
+  // Base firme assentada no piso (y = 510)
+  add(70, 422, 42, 'A', 4);
+  add(118, 408, 42, 'D', 6);
+  add(164, 426, 32, 'B', 10);
+  add(198, 438, 23, 'D', 12);
+  add(222, 446, 16, 'A', 8);
+  add(236, 450, 11, 'C', 6);
+  add(94, 446, 27, 'B', 14);
+  add(142, 444, 28, 'A', 14);
+
+  // Coluna esquerda externa (5 grandes 16"–18")
+  add(76, 346, 43, 'B', 2);
+  add(72, 270, 44, 'A', 0);
+  add(80, 192, 43, 'D', 4);
+  add(118, 124, 45, 'A', 8);
+  add(192, 100, 43, 'B', 6);
+  add(258, 108, 36, 'D', 4);
+
+  // Fileira interna encorpada
+  add(124, 368, 31, 'A', 12);
+  add(130, 320, 31, 'D', 14);
+  add(122, 278, 30, 'B', 12);
+  add(126, 234, 31, 'A', 14);
+  add(130, 186, 31, 'D', 12);
+  add(162, 162, 30, 'B', 14);
+  add(202, 152, 30, 'A', 14);
+  add(246, 148, 28, 'C', 12);
+  add(288, 142, 26, 'A', 10);
+
+  // Braço horizontal direito embicado
+  add(304, 114, 28, 'A', 8);
+  add(328, 134, 24, 'D', 12);
+  add(350, 118, 19, 'B', 8);
+  add(366, 130, 15, 'A', 6);
+  add(378, 120, 11, 'C', 4);
+
+  // 5 Tufos monocromáticos 5" nos vãos internos
+  tuft(156, 392, 'C', 24, [[-9, -6, 13, 3], [8, -7, 13, 5], [-1, 6, 13, 6], [12, 4, 11, 2]]);
+  tuft(148, 318, 'B', 24, [[-8, -7, 12, 4], [8, -5, 13, 6], [-2, 7, 12, 3], [10, 6, 11, 2]]);
+  tuft(148, 244, 'C', 24, [[-9, -6, 13, 4], [7, -7, 13, 6], [12, 4, 12, 3], [-2, 7, 12, 5]]);
+  tuft(172, 174, 'B', 24, [[-9, -6, 13, 4], [7, -8, 13, 5], [12, 4, 12, 3], [-2, 7, 13, 6]]);
+  tuft(266, 146, 'C', 24, [[-8, -6, 12, 4], [7, -7, 13, 6], [12, 3, 11, 3], [-1, 6, 12, 5]]);
+
+  return pieces;
+}
+
+// ============================================================================
+// 3. CASCATA LATERAL PAINEL ROMANO (modelo-cascata-romana)
+// ============================================================================
+function buildCascataRomanaPieces(palette: BalloonPaletteConfig): BalloonPiece[] {
+  const { pieces, add, tuft } = createAnatomyBuilder(palette, -16, 42, 'cr');
+
+  // Traseiros sólidos (ombro superior 100% fechado)
+  add(142, 412, 30, 'D', -16);
+  add(144, 326, 30, 'B', -16);
+  add(148, 236, 30, 'D', -16);
+  add(152, 166, 30, 'A', -16);
+  add(196, 134, 26, 'D', -14);
+
+  // Base assentada + ponta direita embicada
+  add(102, 422, 38, 'A', 4);
+  add(148, 432, 34, 'D', 10);
+  add(190, 438, 26, 'B', 8);
+  add(218, 446, 18, 'A', 6);
+  add(234, 450, 12, 'C', 4);
+
+  // Coroa externa vertical
+  add(108, 354, 43, 'B', 2);
+  add(104, 276, 44, 'D', 0);
+  add(114, 198, 42, 'A', 4);
+  add(156, 128, 41, 'B', 6);
+
+  // Fileira interna triangular
+  add(156, 382, 29, 'A', 12);
+  add(168, 336, 30, 'D', 14);
+  add(154, 284, 28, 'A', 12);
+  add(164, 236, 29, 'B', 14);
+  add(158, 186, 29, 'D', 12);
+  add(192, 158, 29, 'A', 14);
+
+  // Ponta superior embicada acompanhando a curva romana
+  add(208, 114, 31, 'D', 8);
+  add(238, 134, 25, 'B', 12);
+  add(254, 110, 21, 'A', 6);
+  add(274, 122, 16, 'C', 10);
+  add(288, 114, 12, 'B', 6);
+
+  // 4 Tufos monocromáticos 5" nos vãos internos
+  tuft(184, 396, 'C', 24, [[-8, -6, 12, 3], [8, -6, 13, 5], [-1, 6, 12, 6], [11, 4, 11, 2]]);
+  tuft(180, 304, 'A', 24, [[-8, -6, 13, 4], [7, -7, 12, 6], [-2, 7, 13, 3], [10, 5, 11, 2]]);
+  tuft(184, 212, 'C', 24, [[-9, -6, 12, 4], [7, -7, 13, 6], [11, 4, 12, 3], [-2, 7, 12, 5]]);
+  tuft(224, 146, 'B', 24, [[-8, -6, 12, 4], [7, -6, 12, 6], [11, 3, 11, 3], [-1, 6, 12, 5]]);
+
+  return pieces;
+}
+
+// ============================================================================
+// 4. ARCO COMPLETO / PORTAL ORGÂNICO (modelo-arco-duplo) — Piso a Piso
+// ============================================================================
+function buildPortalPieces(palette: BalloonPaletteConfig): BalloonPiece[] {
+  const { pieces, add, tuft } = createAnatomyBuilder(palette, -45, 52, 'pt');
+
+  // Traseiros sólidos ao longo de todo o portal
+  add(88, 380, 32, 'D', -16);
+  add(94, 344, 30, 'B', -16);
+  add(86, 296, 32, 'A', -16);
+  add(98, 214, 32, 'B', -16);
+  add(142, 146, 32, 'D', -16);
+  add(230, 120, 32, 'A', -16);
+  add(318, 146, 32, 'D', -16);
+  add(362, 214, 32, 'B', -16);
+  add(374, 296, 32, 'A', -16);
+  add(366, 344, 30, 'A', -16);
+  add(372, 380, 32, 'D', -16);
+
+  // Coroa externa (11 balões grandes 16"–18")
+  add(66, 416, 42, 'A', 4);
+  add(60, 340, 43, 'B', 2);
+  add(64, 260, 44, 'D', 0);
+  add(90, 180, 45, 'A', 4);
+  add(152, 118, 44, 'B', 6);
+  add(230, 96, 44, 'D', 4);
+  add(308, 118, 44, 'A', 6);
+  add(370, 180, 45, 'B', 4);
+  add(396, 260, 44, 'D', 0);
+  add(400, 340, 43, 'A', 2);
+  add(394, 416, 42, 'B', 4);
+
+  // Fileira interna encorpada e contínua
+  add(112, 424, 31, 'D', 12);
+  add(110, 374, 30, 'A', 10);
+  add(106, 320, 31, 'D', 12);
+  add(112, 268, 30, 'B', 14);
+  add(124, 216, 31, 'D', 12);
+  add(156, 170, 31, 'A', 14);
+  add(202, 146, 30, 'B', 12);
+  add(258, 146, 30, 'A', 12);
+  add(304, 170, 31, 'D', 14);
+  add(336, 216, 31, 'A', 12);
+  add(348, 268, 30, 'B', 14);
+  add(354, 320, 31, 'D', 12);
+  add(350, 374, 30, 'B', 10);
+  add(348, 424, 31, 'D', 12);
+
+  // Acabamento embicado das bases no piso
+  add(142, 438, 22, 'B', 8);
+  add(164, 446, 15, 'A', 6);
+  add(318, 438, 22, 'A', 8);
+  add(296, 446, 15, 'B', 6);
+
+  // 6 Tufos monocromáticos 5" nos vãos internos
+  tuft(126, 348, 'C', 24, [[-8, -6, 12, 4], [7, -6, 13, 6], [-2, 6, 12, 3], [10, 5, 11, 2]]);
+  tuft(136, 238, 'B', 24, [[-8, -6, 13, 4], [7, -7, 12, 6], [11, 4, 12, 3], [-2, 7, 12, 5]]);
+  tuft(188, 156, 'C', 24, [[-8, -6, 12, 4], [7, -7, 13, 6], [11, 3, 11, 3], [-1, 6, 12, 5]]);
+  tuft(274, 156, 'A', 24, [[-8, -6, 12, 4], [7, -7, 13, 6], [11, 3, 11, 3], [-1, 6, 12, 5]]);
+  tuft(324, 238, 'C', 24, [[-8, -6, 13, 4], [7, -7, 12, 6], [11, 4, 12, 3], [-2, 7, 12, 5]]);
+  tuft(334, 348, 'B', 24, [[-8, -6, 12, 4], [7, -6, 13, 6], [-2, 6, 12, 3], [10, 5, 11, 2]]);
+
+  return pieces;
+}
+
+// ============================================================================
+// 5. CASCATA DE MESA & CHÃO (modelo-cascata-mesa) — Pegue e Monte
+// ============================================================================
+function buildCascataMesaPieces(palette: BalloonPaletteConfig): BalloonPiece[] {
+  const { pieces, add, tuft } = createAnatomyBuilder(palette, -30, 86, 'cm');
+
+  // Traseiros sólidos fechando toda a diagonal
+  add(244, 206, 28, 'D', -16);
+  add(210, 232, 28, 'B', -16);
+  add(186, 258, 30, 'A', -16);
+  add(162, 314, 30, 'D', -16);
+  add(154, 372, 28, 'B', -16);
+
+  // Ponta superior direita embicada
+  add(304, 174, 12, 'C', 4);
+  add(290, 184, 17, 'A', 8);
+  add(272, 174, 21, 'D', 6);
+  add(266, 200, 24, 'B', 12);
+
+  // Fileira externa esquerda (4 grandes em diagonal)
+  add(232, 188, 37, 'A', 4);
+  add(184, 232, 40, 'D', 2);
+  add(146, 294, 41, 'A', 0);
+  add(118, 362, 40, 'D', 4);
+
+  // Fileira interna direita encorpada
+  add(232, 232, 30, 'D', 12);
+  add(214, 272, 31, 'A', 14);
+  add(186, 314, 32, 'B', 12);
+  add(176, 356, 31, 'A', 14);
+  add(156, 392, 30, 'D', 14);
+
+  // Ponta inferior direita embicada no chão
+  add(196, 398, 24, 'B', 10);
+  add(224, 408, 17, 'A', 8);
+  add(242, 412, 12, 'C', 6);
+
+  // 3 Tufos monocromáticos 5" nos vãos frontais
+  tuft(244, 224, 'C', 24, [[-8, -5, 12, 3], [7, -6, 12, 5], [-1, 6, 12, 6], [10, 3, 11, 2]]);
+  tuft(196, 298, 'C', 24, [[-8, -5, 12, 4], [7, -6, 12, 6], [-2, 6, 12, 3], [11, 4, 11, 2]]);
+  tuft(180, 380, 'C', 24, [[-8, -5, 12, 4], [7, -5, 12, 6], [-1, 6, 12, 5], [10, 4, 10, 2]]);
+
+  return pieces;
+}
+
+// ============================================================================
+// 6. MINI CACHO ORGÂNICO DE APOIO (modelo-mini-cacho)
+// ============================================================================
+function buildMiniCachoPieces(palette: BalloonPaletteConfig): BalloonPiece[] {
+  const { pieces, add, tuft } = createAnatomyBuilder(palette, -10, 104, 'mc');
+
+  add(152, 344, 26, 'D', -16);
+  add(188, 356, 26, 'D', -16);
+  add(202, 296, 24, 'A', -16);
+
+  // Base assentada no chão
+  add(140, 366, 34, 'A', 4);
+  add(186, 374, 31, 'D', 10);
+  add(228, 382, 24, 'B', 8);
+  add(254, 390, 16, 'A', 6);
+  add(268, 394, 11, 'C', 4);
+
+  // Corpo diagonal compacto
+  add(160, 312, 37, 'B', 2);
+  add(206, 328, 28, 'A', 12);
+  add(196, 274, 29, 'D', 6);
+  add(226, 292, 23, 'B', 10);
+
+  // Topo embicado limpo
+  add(218, 242, 21, 'A', 8);
+  add(240, 260, 16, 'D', 10);
+  add(236, 224, 14, 'B', 6);
+  add(248, 212, 10, 'C', 4);
+
+  // 2 Tufos monocromáticos 5"
+  tuft(214, 356, 'C', 24, [[-7, -5, 11, 3], [7, -6, 12, 5], [-1, 6, 11, 6], [10, 3, 10, 2]]);
+  tuft(220, 278, 'C', 24, [[-7, -5, 11, 4], [6, -6, 11, 6], [-1, 5, 11, 5]]);
+
+  return pieces;
+}
+
+// ============================================================================
+// 7. MINI ARCO DE MESA (modelo-mini-arco-mesa) — Aro Pegue e Monte
+// ============================================================================
+function buildMiniArcoMesaPieces(palette: BalloonPaletteConfig): BalloonPiece[] {
+  const { pieces, add, tuft } = createAnatomyBuilder(palette, -12, -6, 'ma');
+
+  // Traseiros fechando toda a curva
+  add(138, 290, 28, 'D', -16);
+  add(132, 218, 28, 'A', -16);
+  add(156, 166, 28, 'B', -14);
+  add(186, 164, 28, 'D', -16);
+  add(252, 166, 26, 'B', -16);
+
+  // Ponta inferior esquerda embicada (apoia na mesa y=356)
+  add(176, 352, 11, 'C', 4);
+  add(162, 346, 15, 'A', 8);
+  add(146, 332, 20, 'D', 10);
+
+  // 5 balões externos desenhando meia-lua limpa
+  add(118, 306, 32, 'A', 4);
+  add(106, 246, 34, 'B', 2);
+  add(128, 186, 35, 'D', 0);
+  add(186, 146, 35, 'A', 6);
+  add(244, 150, 30, 'B', 4);
+
+  // Fileira interna encaixada em triângulo
+  add(154, 292, 24, 'D', 12);
+  add(144, 244, 24, 'A', 14);
+  add(164, 200, 25, 'B', 12);
+  add(206, 182, 24, 'D', 14);
+  add(252, 182, 22, 'A', 10);
+
+  // Ponta superior direita embicada
+  add(282, 162, 21, 'D', 12);
+  add(300, 174, 15, 'B', 8);
+  add(312, 164, 11, 'C', 6);
+
+  // 3 Tufos monocromáticos 5" nos vãos internos
+  tuft(166, 274, 'C', 24, [[-7, -5, 10, 3], [6, -6, 11, 5], [-1, 5, 10, 6], [9, 3, 9, 2]]);
+  tuft(182, 202, 'C', 24, [[-7, -5, 10, 4], [6, -6, 11, 6], [-1, 5, 10, 5]]);
+  tuft(244, 174, 'C', 24, [[-6, -5, 10, 4], [6, -5, 10, 6], [0, 5, 10, 5]]);
+
+  return pieces;
+}
+
+// ============================================================================
+// 8. GUIRLANDA ORGÂNICA DE TOPO (modelo-guirlanda-suspensa)
+// ============================================================================
+function buildGuirlandaTopoPieces(palette: BalloonPaletteConfig): BalloonPiece[] {
+  const { pieces, add, tuft } = createAnatomyBuilder(palette, -55, -66, 'gt');
+
+  // Traseiros fechando todo o centro
+  add(138, 222, 28, 'D', -16);
+  add(226, 210, 30, 'B', -16);
+  add(316, 222, 28, 'D', -16);
+
+  // Ponta esquerda embicada
+  add(52, 248, 12, 'C', 4);
+  add(66, 240, 17, 'A', 8);
+  add(84, 248, 22, 'D', 10);
+
+  // Coroa superior (5 balões grandes em arco suave)
+  add(108, 214, 36, 'A', 4);
+  add(174, 192, 42, 'D', 2);
+  add(246, 188, 43, 'B', 6);
+  add(316, 198, 39, 'A', 4);
+  add(372, 218, 31, 'D', 2);
+
+  // Fileira inferior encaixada em triângulos
+  add(134, 248, 28, 'B', 12);
+  add(188, 244, 30, 'A', 14);
+  add(244, 244, 30, 'D', 12);
+  add(298, 244, 29, 'B', 14);
+  add(348, 246, 25, 'A', 10);
+
+  // Ponta direita embicada
+  add(394, 238, 20, 'B', 10);
+  add(414, 246, 15, 'A', 8);
+  add(428, 242, 11, 'C', 4);
+
+  // 3 Tufos monocromáticos 5" nos vãos frontais
+  tuft(156, 236, 'C', 24, [[-8, -5, 11, 3], [7, -6, 12, 5], [-1, 6, 11, 6], [10, 3, 10, 2]]);
+  tuft(234, 232, 'C', 24, [[-8, -5, 12, 4], [7, -6, 12, 6], [-1, 6, 11, 5], [10, 3, 10, 2]]);
+  tuft(326, 236, 'C', 24, [[-8, -5, 11, 4], [7, -6, 11, 6], [-1, 6, 11, 5]]);
+
+  return pieces;
+}
+
+// ============================================================================
+// 9. MINI GUIRLANDA DE MESA (modelo-mini-guirlanda-mesa) — Compacta Pegue e Monte
+// ============================================================================
+function buildMiniGuirlandaMesaPieces(palette: BalloonPaletteConfig): BalloonPiece[] {
+  // Compacta sobre tampo de mesa/cilindro (cx=185, y≈324..364)
+  const { pieces, add, tuft } = createAnatomyBuilder(palette, 0, 0, 'mg');
+
+  // Traseiros
+  add(124, 344, 21, 'D', -16);
+  add(185, 336, 23, 'B', -16);
+  add(246, 344, 21, 'D', -16);
+
+  // Ponta esquerda embicada
+  add(66, 360, 12, 'C', 4);
+  add(80, 354, 17, 'A', 8);
+
+  // Coroa superior (5 balões 10"–12")
+  add(102, 340, 23, 'A', 4);
+  add(142, 326, 28, 'D', 2);
+  add(188, 324, 28, 'B', 6);
+  add(234, 330, 28, 'A', 4);
+  add(272, 342, 23, 'D', 2);
+
+  // Fileira inferior triangular
+  add(120, 358, 21, 'B', 12);
+  add(158, 356, 23, 'A', 14);
+  add(196, 356, 23, 'D', 12);
+  add(234, 356, 21, 'B', 14);
+  add(266, 358, 17, 'A', 10);
+
+  // Ponta direita embicada
+  add(290, 354, 17, 'B', 8);
+  add(304, 360, 12, 'C', 4);
+
+  // 2 Tufos monocromáticos 5"
+  tuft(144, 348, 'C', 24, [[-7, -4, 12, 3], [7, -5, 12, 5], [0, 5, 12, 6]]);
+  tuft(222, 348, 'C', 24, [[-7, -4, 12, 4], [7, -5, 12, 6], [0, 5, 12, 5]]);
+
+  return pieces;
+}
+
+// ============================================================================
+// 10. BUQUÊ FLUTUANTE / VARETA (modelo-buque-helio) — Coração Foil + Fitilhos
+// ============================================================================
 function buildHeliumBouquetPieces(palette: BalloonPaletteConfig): BalloonPiece[] {
-  const fin = (s: BalloonSlot): BalloonFinish =>
-    (palette.finishes && palette.finishes[s as 'A' | 'B' | 'C' | 'D' | 'E']) || 'satin';
+  const { pieces, add } = createAnatomyBuilder(palette, -15, 69, 'bq');
+  const tie = { x: 200, y: 396 };
 
-  const cx = 185;
-  const floorY = 510;
-  const tie = { x: cx, y: 468 };
+  // Base pesinho redondinha assentada no piso (y = 510)
+  add(178, 416, 21, 'A', -4, { rot: -8 });
+  add(222, 416, 21, 'B', -2, { rot: 8 });
+  add(192, 420, 21, 'D', 6, { rot: -3 });
+  add(210, 420, 21, 'A', 8, { rot: 4 });
+  add(186, 398, 12, 'C', 16, { rot: -6 });
+  add(214, 398, 12, 'C', 18, { rot: 6 });
+  add(198, 393, 12, 'D', 22, { rot: 0 });
 
-  // Base pesinho bem proporcionada (quad 9" firme no piso + colarinho 5" dourado abraçando o nó)
-  const basePieces: BalloonPiece[] = [
-    { id: 'bq-b1', x: cx - 22, y: floorY - 20, z: -6, sizeInches: 9, shape: 'round', slot: 'A', finish: fin('A'), rotation: -12, taper: 0.06 },
-    { id: 'bq-b2', x: cx + 22, y: floorY - 20, z: -4, sizeInches: 9, shape: 'round', slot: 'B', finish: fin('B'), rotation: 12, taper: 0.06 },
-    { id: 'bq-b3', x: cx - 9, y: floorY - 17, z: 6, sizeInches: 9, shape: 'round', slot: 'D', finish: fin('D'), rotation: -5, taper: 0.06 },
-    { id: 'bq-b4', x: cx + 10, y: floorY - 17, z: 8, sizeInches: 9, shape: 'round', slot: 'A', finish: fin('A'), rotation: 6, taper: 0.06 },
-    // Colarinho 5" abraçando o nó das fitas
-    { id: 'bq-c1', x: cx - 14, y: floorY - 36, z: 16, sizeInches: 5, shape: 'round', slot: 'C', finish: fin('C'), rotation: -10, taper: 0.06 },
-    { id: 'bq-c2', x: cx + 14, y: floorY - 36, z: 18, sizeInches: 5, shape: 'round', slot: 'C', finish: fin('C'), rotation: 10, taper: 0.06 },
-    { id: 'bq-c3', x: cx - 4, y: floorY - 41, z: 22, sizeInches: 5, shape: 'round', slot: 'B', finish: fin('B'), rotation: -4, taper: 0.06 },
-    { id: 'bq-c4', x: cx + 6, y: floorY - 40, z: 24, sizeInches: 5, shape: 'round', slot: 'D', finish: fin('D'), rotation: 4, taper: 0.06 }
-  ];
+  // Copa flutuante escalonada com nós e fitilhos
+  add(150, 206, 28, 'D', -6, { rot: -12, showKnot: true, stringTo: { ...tie } });
+  add(250, 198, 28, 'A', -4, { rot: 13, showKnot: true, stringTo: { ...tie } });
+  add(138, 268, 23, 'A', 4, { rot: -15, showKnot: true, stringTo: { ...tie } });
+  add(256, 262, 23, 'B', 6, { rot: 14, showKnot: true, stringTo: { ...tie } });
+  add(186, 248, 28, 'D', 12, { rot: -4, showKnot: true, stringTo: { ...tie } });
+  add(224, 296, 23, 'C', 18, { shape: 'orbz', finish: 'chrome', rot: 7, showKnot: true, stringTo: { ...tie } });
+  add(202, 128, 42, 'C', 26, { shape: 'heart', finish: 'chrome', rot: 2, showKnot: true, stringTo: { ...tie } });
 
-  // Copa flutuante com alturas escalonadas e respiração natural de buquê hélio real
-  const floatingPieces: BalloonPiece[] = [
-    { id: 'bq-f1', x: cx - 42, y: 288, z: -8, sizeInches: 12, shape: 'round', slot: 'B', finish: fin('B'), rotation: -14, taper: 0.16, showKnot: true, stringTo: { ...tie } },
-    { id: 'bq-f2', x: cx + 44, y: 278, z: -6, sizeInches: 12, shape: 'round', slot: 'A', finish: fin('A'), rotation: 14, taper: 0.16, showKnot: true, stringTo: { ...tie } },
-    { id: 'bq-f3', x: cx - 50, y: 344, z: 4, sizeInches: 10, shape: 'round', slot: 'A', finish: fin('A'), rotation: -17, taper: 0.16, showKnot: true, stringTo: { ...tie } },
-    { id: 'bq-f4', x: cx + 48, y: 336, z: 6, sizeInches: 10, shape: 'round', slot: 'D', finish: 'glitter', glitterColor: palette.C, rotation: 16, taper: 0.16, showKnot: true, stringTo: { ...tie } },
-    { id: 'bq-f5', x: cx - 10, y: 326, z: 12, sizeInches: 12, shape: 'round', slot: 'D', finish: fin('D'), rotation: -5, taper: 0.16, showKnot: true, stringTo: { ...tie } },
-    { id: 'bq-f6', x: cx + 22, y: 374, z: 18, sizeInches: 10, shape: 'orbz', slot: 'C', finish: 'chrome', rotation: 6, showKnot: true, stringTo: { ...tie } },
-    { id: 'bq-hero', x: cx + 2, y: 226, z: 24, sizeInches: 18, shape: 'heart', slot: 'C', finish: 'chrome', rotation: 2, showKnot: true, stringTo: { ...tie } }
-  ];
-
-  return [...basePieces, ...floatingPieces];
+  return pieces;
 }
 
-// Novo: Centro de Mesa / Mini Buquê com Estrela (~58×86 cm) — perfeito para tampo de cilindros e mesas de convidados!
+// ============================================================================
+// 11. CENTRO DE MESA COM ESTRELA (modelo-buque-mesa) — Sobre Cilindro 80 cm
+// ============================================================================
 function buildTabletopStarBouquetPieces(palette: BalloonPaletteConfig): BalloonPiece[] {
-  const fin = (s: BalloonSlot): BalloonFinish =>
-    (palette.finishes && palette.finishes[s as 'A' | 'B' | 'C' | 'D' | 'E']) || 'satin';
-
   const cx = 185;
-  const tableY = 356; // Repousa exatamente sobre o tampo do cilindro G (80 cm)!
+  const tableY = 356;
   const tie = { x: cx, y: tableY - 26 };
+  const { pieces, add } = createAnatomyBuilder(palette, 0, 0, 'tb');
 
-  return [
-    // Base compacta 5" sobre o tampo da mesa/cilindro
-    { id: 'tb-b1', x: cx - 15, y: tableY - 12, z: -4, sizeInches: 5, shape: 'round', slot: 'A', finish: fin('A'), rotation: -8, taper: 0.06 },
-    { id: 'tb-b2', x: cx + 15, y: tableY - 12, z: -2, sizeInches: 5, shape: 'round', slot: 'B', finish: fin('B'), rotation: 8, taper: 0.06 },
-    { id: 'tb-b3', x: cx - 5, y: tableY - 10, z: 6, sizeInches: 5, shape: 'round', slot: 'D', finish: fin('D'), rotation: -3, taper: 0.06 },
-    { id: 'tb-b4', x: cx + 6, y: tableY - 10, z: 8, sizeInches: 5, shape: 'round', slot: 'A', finish: fin('A'), rotation: 4, taper: 0.06 },
-    { id: 'tb-c1', x: cx, y: tableY - 22, z: 16, sizeInches: 5, shape: 'round', slot: 'C', finish: fin('C'), rotation: 0, taper: 0.06 },
-    // 5 balões em vareta/hélio curto formando um mini buquê de mesa elegante
-    { id: 'tb-f1', x: cx - 32, y: tableY - 96, z: -6, sizeInches: 9, shape: 'round', slot: 'A', finish: fin('A'), rotation: -14, taper: 0.15, showKnot: true, stringTo: { ...tie } },
-    { id: 'tb-f2', x: cx + 32, y: tableY - 92, z: -4, sizeInches: 9, shape: 'round', slot: 'B', finish: fin('B'), rotation: 14, taper: 0.15, showKnot: true, stringTo: { ...tie } },
-    { id: 'tb-f3', x: cx - 14, y: tableY - 72, z: 8, sizeInches: 7, shape: 'round', slot: 'D', finish: 'glitter', glitterColor: palette.C, rotation: -8, taper: 0.15, showKnot: true, stringTo: { ...tie } },
-    { id: 'tb-f4', x: cx + 18, y: tableY - 68, z: 10, sizeInches: 7, shape: 'orbz', slot: 'C', finish: 'chrome', rotation: 8, showKnot: true, stringTo: { ...tie } },
-    { id: 'tb-hero', x: cx, y: tableY - 134, z: 22, sizeInches: 18, shape: 'star', slot: 'C', finish: 'chrome', rotation: -3, showKnot: true, stringTo: { ...tie } }
-  ];
+  // Base compacta 5" sobre o tampo da mesa/cilindro
+  add(cx - 15, tableY - 12, 5, 'A', -4, { rot: -8 }, true);
+  add(cx + 15, tableY - 12, 5, 'B', -2, { rot: 8 }, true);
+  add(cx - 5, tableY - 10, 5, 'D', 6, { rot: -3 }, true);
+  add(cx + 6, tableY - 10, 5, 'A', 8, { rot: 4 }, true);
+  add(cx, tableY - 22, 5, 'C', 16, { rot: 0 }, true);
+
+  // Copa escalonada com Estrela Mylar 18" + Orbz 4D + Látex Glitter
+  add(cx - 34, tableY - 96, 9, 'A', -6, { rot: -14, showKnot: true, stringTo: { ...tie } }, true);
+  add(cx + 34, tableY - 92, 9, 'B', -4, { rot: 14, showKnot: true, stringTo: { ...tie } }, true);
+  add(cx - 14, tableY - 70, 7, 'D', 8, { finish: 'glitter', glitterColor: palette.C, rot: -8, showKnot: true, stringTo: { ...tie } }, true);
+  add(cx + 18, tableY - 68, 7, 'C', 10, { shape: 'orbz', finish: 'chrome', rot: 8, showKnot: true, stringTo: { ...tie } }, true);
+  add(cx, tableY - 138, 18, 'C', 22, { shape: 'star', finish: 'chrome', rot: -3, showKnot: true, stringTo: { ...tie } }, true);
+
+  return pieces;
 }
 
+// ============================================================================
+// 12. ARRANJO ORGÂNICO DE CHÃO (modelo-cluster-chao) — Onda baixa assentada
+// ============================================================================
+function buildClusterChaoPieces(palette: BalloonPaletteConfig): BalloonPiece[] {
+  const { pieces, add, tuft } = createAnatomyBuilder(palette, 0, 0, 'ch');
+
+  // Traseiros de fechamento
+  add(92, 476, 28, 'D', -16);
+  add(156, 474, 28, 'A', -16);
+  add(226, 480, 25, 'D', -16);
+
+  // Coroa superior baixa em onda (4 grandes 16"–18" descendo p/ direita)
+  add(64, 466, 37, 'A', 4);
+  add(124, 456, 42, 'B', 6);
+  add(188, 464, 37, 'D', 2);
+  add(244, 476, 28, 'A', 4);
+
+  // Fileira frontal apoiada no piso (y = 510)
+  add(42, 490, 21, 'B', 10);
+  add(86, 484, 28, 'D', 14);
+  add(136, 486, 28, 'A', 12);
+  add(182, 488, 25, 'B', 14);
+  add(224, 490, 23, 'D', 12);
+  add(262, 494, 21, 'B', 10);
+
+  // Pontas embicadas esquerda e direita
+  add(24, 498, 12, 'C', 6);
+  add(288, 496, 17, 'A', 8);
+  add(306, 498, 12, 'C', 6);
+
+  // 3 Tufos monocromáticos 5" nos vãos frontais
+  tuft(106, 478, 'C', 24, [[-8, -5, 12, 3], [7, -6, 12, 5], [-1, 6, 12, 6], [10, 3, 11, 2]]);
+  tuft(168, 482, 'C', 24, [[-8, -5, 12, 4], [7, -6, 12, 6], [-1, 6, 12, 5]]);
+  tuft(238, 486, 'C', 24, [[-7, -5, 11, 4], [7, -5, 11, 6], [0, 5, 11, 5]]);
+
+  return pieces;
+}
+
+// ============================================================================
+// 13. NUVEM ORGÂNICA AÉREA (modelo-nuvem-suspensa) — Fofa em 2 camadas reais
+// ============================================================================
+function buildNuvemPieces(palette: BalloonPaletteConfig): BalloonPiece[] {
+  const { pieces, add, tuft } = createAnatomyBuilder(palette, 0, 0, 'nv');
+
+  // Traseiros sólidos
+  add(118, 206, 28, 'D', -16);
+  add(185, 198, 30, 'B', -16);
+  add(252, 206, 28, 'D', -16);
+
+  // 5 lóbulos fofos 16"–18" formando a silhueta de nuvem
+  add(82, 212, 36, 'A', 4);
+  add(136, 182, 41, 'D', 6);
+  add(196, 174, 43, 'B', 8);
+  add(256, 186, 39, 'A', 6);
+  add(296, 214, 30, 'D', 4);
+
+  // Barriga inferior orgânica encaixada em triângulo
+  add(60, 228, 21, 'B', 10);
+  add(102, 234, 28, 'D', 14);
+  add(152, 234, 29, 'A', 12);
+  add(202, 236, 29, 'D', 14);
+  add(250, 234, 28, 'B', 12);
+  add(290, 232, 23, 'A', 10);
+  add(314, 224, 17, 'B', 8);
+
+  // 3 Tufos monocromáticos 5" nos vãos
+  tuft(126, 220, 'C', 24, [[-8, -5, 12, 3], [7, -6, 12, 5], [-1, 6, 12, 6], [10, 3, 11, 2]]);
+  tuft(188, 218, 'C', 24, [[-8, -5, 12, 4], [7, -6, 12, 6], [-1, 6, 12, 5], [10, 3, 11, 2]]);
+  tuft(254, 220, 'C', 24, [[-7, -5, 11, 4], [7, -5, 11, 6], [0, 5, 11, 5]]);
+
+  return pieces;
+}
+
+// ============================================================================
+// 14. MOLDURA PAINEL REDONDO 240° (modelo-moldura-redonda) — Ø 1,50 m
+// ============================================================================
+function buildMolduraRedondaPieces(palette: BalloonPaletteConfig): BalloonPiece[] {
+  // Parte da anatomia exata do Meio Arco (cx=185, cy=289, r=144) e estende limpo até o ombro direito!
+  const { pieces, add, tuft } = createAnatomyBuilder(palette, -43, 34, 'mr');
+
+  // Traseiros contínuos ao longo dos 240°
+  add(126, 368, 28, 'D', -16);
+  add(102, 294, 28, 'A', -16);
+  add(114, 206, 28, 'D', -16);
+  add(176, 128, 30, 'D', -16);
+  add(254, 96, 28, 'B', -16);
+  add(324, 134, 28, 'D', -16);
+  add(344, 174, 28, 'B', -16);
+  add(358, 204, 28, 'A', -16);
+  add(360, 274, 28, 'D', -14);
+
+  // Coroa externa (10 balões grandes abraçando 240° do aro)
+  add(112, 386, 42, 'A', 4);
+  add(78, 308, 43, 'B', 2);
+  add(74, 226, 44, 'D', 0);
+  add(112, 150, 44, 'B', 4);
+  add(190, 98, 44, 'A', 8);
+  add(266, 98, 42, 'D', 6);
+  add(336, 134, 42, 'B', 4);
+  add(376, 204, 41, 'A', 2);
+  add(382, 280, 36, 'D', 4);
+
+  // Fileira interna triangular
+  add(126, 336, 28, 'D', 12);
+  add(162, 362, 27, 'B', 14);
+  add(140, 298, 24, 'D', 12);
+  add(116, 270, 30, 'A', 14);
+  add(144, 232, 25, 'B', 12);
+  add(136, 196, 29, 'A', 14);
+  add(176, 168, 26, 'D', 10);
+  add(200, 148, 30, 'B', 16);
+  add(252, 142, 28, 'A', 14);
+  add(298, 158, 28, 'D', 12);
+  add(332, 196, 28, 'B', 14);
+  add(342, 246, 27, 'A', 12);
+  add(344, 294, 25, 'D', 12);
+
+  // Ponta inferior esquerda embicada
+  add(162, 412, 30, 'D', 14);
+  add(202, 404, 24, 'A', 12);
+  add(228, 424, 19, 'B', 8);
+  add(248, 420, 13, 'C', 6);
+
+  // Ponta direita embicada descendo no ombro direito
+  add(368, 330, 24, 'B', 10);
+  add(352, 356, 18, 'A', 8);
+  add(346, 376, 13, 'C', 6);
+
+  // 6 Tufos monocromáticos 5" nos vãos internos
+  tuft(172, 334, 'C', 26, [[-8, -6, 12, 3], [8, -6, 12, 5], [-1, 6, 12, 6], [10, 4, 11, 2]]);
+  tuft(156, 268, 'B', 26, [[-8, -6, 12, 4], [7, -7, 12, 6], [-2, 6, 12, 3], [10, 5, 11, 2]]);
+  tuft(176, 198, 'C', 26, [[-8, -6, 12, 4], [7, -7, 12, 6], [10, 4, 11, 3], [-1, 6, 12, 5]]);
+  tuft(238, 154, 'C', 26, [[-8, -6, 12, 4], [7, -6, 12, 6], [-1, 6, 12, 5], [10, 3, 11, 2]]);
+  tuft(318, 186, 'B', 26, [[-8, -5, 12, 4], [7, -6, 12, 6], [-1, 6, 12, 5]]);
+  tuft(340, 274, 'C', 26, [[-7, -5, 12, 4], [7, -5, 12, 6], [0, 5, 12, 5]]);
+
+  return pieces;
+}
+
+// ============================================================================
+// 15. COLUNA ORGÂNICA COM BUBBLE 24" (modelo-totem-coluna)
+// ============================================================================
 function buildColumnWithBubblePieces(palette: BalloonPaletteConfig): BalloonPiece[] {
   const cx = 185;
   const floorY = 510;
-  // Corpo orgânico esculpido da coluna: base cheia e gradual (sem "sapatos" isolados!) -> cintura -> colarinho em y=236
-  const columnBody = buildOrganicGarland({
-    seed: 6069,
-    spine: (t) => ({
-      x: cx + Math.sin(t * Math.PI * 1.25) * 5 * (1 - t * 0.4),
-      y: lerp(492, 238, t)
-    }),
-    widthProfile: smoothEnvelope([
-      [0.0, 48],
-      [0.16, 46],
-      [0.42, 38],
-      [0.72, 30],
-      [0.90, 24],
-      [1.0, 18]
-    ]),
-    anchors: [
-      { t: 0.12, normalFrac: -0.22, sizeInches: 12, z: -6 },
-      { t: 0.18, normalFrac: 0.24, sizeInches: 12, z: -4 },
-      { t: 0.50, normalFrac: -0.20, sizeInches: 12, z: -4 }
-    ],
-    bodyCount: 44,
-    microClusterCount: 4,
-    floorY,
-    packTightness: 0.74,
-    compactSizes: true,
-    bodySlots: ['A', 'D', 'B'],
-    accentSlot: 'C',
-    accentRatio: 0.24
-  }, palette);
+  const { pieces, add, tuft } = createAnatomyBuilder(palette, 0, 0, 'tc');
 
-  // Colarinho de 5" dourado/acento abraçando a base do Bubble 24"
-  const collar: BalloonPiece[] = [
-    { id: 'col-1', x: cx - 19, y: 234, z: 32, sizeInches: 5, shape: 'round', slot: 'C', finish: 'chrome', rotation: -12, taper: 0.06 },
-    { id: 'col-2', x: cx + 19, y: 234, z: 33, sizeInches: 5, shape: 'round', slot: 'C', finish: 'chrome', rotation: 12, taper: 0.06 },
-    { id: 'col-3', x: cx - 7, y: 229, z: 38, sizeInches: 5, shape: 'round', slot: 'B', finish: 'chrome', rotation: -4, taper: 0.06 },
-    { id: 'col-4', x: cx + 8, y: 229, z: 39, sizeInches: 5, shape: 'round', slot: 'D', finish: 'satin', rotation: 4, taper: 0.06 }
-  ];
+  // Traseiros sólidos centrais (coluna esguia sem buracos!)
+  add(cx, floorY - 38, 28, 'D', -16);
+  add(cx, floorY - 102, 28, 'A', -16);
+  add(cx, floorY - 168, 25, 'D', -16);
+  add(cx, floorY - 228, 21, 'A', -16);
 
-  // Topo icônico: Balão Bubble Transparente 24" (com mini balões/confetes internos na paleta!)
-  const bubbleHero: BalloonPiece = {
-    id: 'col-bubble',
-    x: cx,
-    y: 175,
-    z: 20,
-    sizeInches: 24,
-    shape: 'bubble',
-    slot: 'C',
-    finish: 'crystal',
-    rotation: 0,
-    showKnot: true
-  };
+  // Base firme assentada no chão (y = 510)
+  add(cx - 32, floorY - 28, 28, 'A', 4);
+  add(cx + 32, floorY - 28, 28, 'B', 4);
+  add(cx - 12, floorY - 24, 25, 'D', 12);
+  add(cx + 14, floorY - 24, 25, 'A', 14);
 
-  return [...columnBody, bubbleHero, ...collar];
+  // Camada 2 (meio-baixo)
+  add(cx - 30, floorY - 76, 28, 'D', 2);
+  add(cx + 30, floorY - 78, 28, 'A', 6);
+  add(cx - 4, floorY - 68, 26, 'B', 14);
+
+  // Camada 3 (cintura média)
+  add(cx - 26, floorY - 124, 25, 'A', 4);
+  add(cx + 26, floorY - 126, 25, 'D', 4);
+  add(cx + 4, floorY - 118, 23, 'A', 12);
+
+  // Camada 4 (afunilamento superior)
+  add(cx - 22, floorY - 170, 23, 'B', 4);
+  add(cx + 22, floorY - 172, 23, 'A', 6);
+  add(cx - 2, floorY - 164, 21, 'D', 14);
+
+  // Camada 5 (pescoço conectado ao colarinho, zero fresta!)
+  add(cx - 18, floorY - 210, 23, 'A', 6);
+  add(cx + 18, floorY - 210, 23, 'D', 8);
+  add(cx, floorY - 208, 21, 'B', 14);
+  add(cx, floorY - 234, 21, 'A', -10);
+
+  // 2 Tufos monocromáticos 5" cromados na lateral orgânica da coluna
+  tuft(cx - 28, floorY - 100, 'C', 24, [[-7, -5, 12, 3], [7, -5, 12, 5], [0, 6, 12, 6]]);
+  tuft(cx + 26, floorY - 150, 'C', 24, [[-7, -5, 12, 4], [7, -5, 12, 6], [0, 6, 12, 5]]);
+
+  // Colarinho 5" dourado abraçando exatamente a junção coluna ↔ Bubble 24"
+  add(cx - 20, 268, 5, 'C', 32, { rot: -12 }, true);
+  add(cx + 20, 268, 5, 'C', 33, { rot: 12 }, true);
+  add(cx - 7, 263, 5, 'B', 38, { rot: -4 }, true);
+  add(cx + 8, 263, 5, 'D', 39, { rot: 4 }, true);
+
+  // Topo icônico: Balão Bubble Transparente 24" encaixado no colarinho!
+  add(cx, 208, 24, 'C', 20, { shape: 'bubble', finish: 'crystal', rot: 0, showKnot: true }, true);
+
+  return pieces;
 }
 
 // ============================================================================
-// OS 14 MODELOS REALISTAS E POPULARES DO ESTÚDIO DE BALÕES
+// OS 15 MODELOS REALISTAS E POPULARES DO ESTÚDIO DE BALÕES
 // ============================================================================
 
 export function buildBalloonStudioTemplates(): BalloonModelTemplate[] {
-  const floorY = 510;
-  const panelCx = 185;
-
-  // --------------------------------------------------------------------------
-  // CATEGORIA 1: PEQUENOS & MESA (5 modelos muito usados no dia a dia!)
-  // --------------------------------------------------------------------------
-
-  // 1. Mini Cacho Orgânico (~68×62 cm) — canto de mesa, pé de cilindro, mini festa
-  const palMiniCacho: BalloonPaletteConfig = {
-    A: '#c2410c', B: '#fed7aa', C: '#d4af37', D: '#fdfbf7', E: '#d97706',
-    names: { A: 'Terracota', B: 'Areia Macaron', C: 'Ouro Nobre', D: 'Off-White Pérola', E: 'Caramelo Nude' },
-    finishes: { A: 'matte', B: 'matte', C: 'chrome', D: 'satin', E: 'matte' }
+  const palDemiArco: BalloonPaletteConfig = {
+    A: '#a67536',
+    B: '#9aa0a8',
+    C: '#d4af37',
+    D: '#f2eee8',
+    E: '#ffffff',
+    names: { A: 'Ouro Bronze', B: 'Prata Espelho', C: 'Ouro Nobre', D: 'Off-White Pérola', E: 'Branco Neve' },
+    finishes: { A: 'chrome', B: 'chrome', C: 'chrome', D: 'matte', E: 'satin' }
   };
-  const miniCachoPieces = buildOrganicGarland({
-    seed: 1017,
-    spine: (t) => polylineBezier([[
-      { x: 146, y: 492 },
-      { x: 164, y: 472 },
-      { x: 192, y: 452 },
-      { x: 214, y: 430 }
-    ]], t),
-    widthProfile: smoothEnvelope([
-      [0.0, 30],
-      [0.26, 40],
-      [0.60, 32],
-      [0.86, 22],
-      [1.0, 14]
-    ]),
-    anchors: [
-      { t: 0.28, normalFrac: -0.14, sizeInches: 16, slot: 'A', z: -8 }
-    ],
-    bodyCount: 20,
-    microClusterCount: 2,
-    floorY,
-    packTightness: 0.73,
-    compactSizes: true,
-    accentRatio: 0.16
-  }, palMiniCacho);
 
-  // 2. Mini Guirlanda de Mesa (~108×46 cm) — frente de mesa de bolo & Pegue e Monte
-  const palMiniGuirlanda: BalloonPaletteConfig = {
-    A: '#c97a8e', B: '#f7dbe1', C: '#d4af37', D: '#fdfbf7', E: '#fbcfe8',
+  const palArcoL: BalloonPaletteConfig = {
+    A: '#c97a8e',
+    B: '#f7dbe1',
+    C: '#d4af37',
+    D: '#fdfbf7',
+    E: '#fbcfe8',
     names: { A: 'Rosa Quartzo', B: 'Blush Suave', C: 'Ouro Nobre', D: 'Off-White Pérola', E: 'Rosa Bebê' },
     finishes: { A: 'satin', B: 'satin', C: 'chrome', D: 'matte', E: 'satin' }
   };
-  const miniGuirlandaPieces = buildOrganicGarland({
-    seed: 1022,
-    spine: (t) => cubicBezier(
-      { x: 96, y: 372 },
-      { x: 148, y: 344 },
-      { x: 226, y: 344 },
-      { x: 278, y: 372 },
-      t
-    ),
-    widthProfile: smoothEnvelope([
-      [0.0, 12],
-      [0.18, 25],
-      [0.38, 34],
-      [0.64, 28],
-      [0.84, 20],
-      [1.0, 11]
-    ]),
-    anchors: [
-      { t: 0.36, normalFrac: -0.18, sizeInches: 12, z: -6 },
-      { t: 0.62, normalFrac: 0.20, sizeInches: 12, z: -4 }
-    ],
-    bodyCount: 27,
-    microClusterCount: 3,
-    packTightness: 0.75,
-    compactSizes: true,
-    accentRatio: 0.15
-  }, palMiniGuirlanda);
 
-  // 3. Buquê Flutuante (Hélio / Vareta) — com Coração Metalizado + Esfera 4D + Fitilhos!
-  const palBuque: BalloonPaletteConfig = {
-    A: '#c97a8e', B: '#f7dbe1', C: '#d4af37', D: '#fdfbf7', E: '#f8b4d9',
-    names: { A: 'Rosa Quartzo', B: 'Blush Suave', C: 'Ouro Nobre', D: 'Off-White Pérola', E: 'Rosa Doce' },
-    finishes: { A: 'satin', B: 'satin', C: 'chrome', D: 'satin', E: 'matte' }
+  const palCascataRomana: BalloonPaletteConfig = {
+    A: '#52796f',
+    B: '#84a98c',
+    C: '#c99c45',
+    D: '#f3ede0',
+    E: '#fdfbf7',
+    names: { A: 'Verde Eucalipto', B: 'Sálvia Suave', C: 'Ouro Velho', D: 'Areia Nude', E: 'Pérola' },
+    finishes: { A: 'matte', B: 'matte', C: 'chrome', D: 'matte', E: 'satin' }
   };
-  const buquePieces = buildHeliumBouquetPieces(palBuque);
 
-  // 3B. Centro de Mesa com Estrela (~58×88 cm) — Mini Buquê sobre cilindro / mesa de convidados
+  const palPortal: BalloonPaletteConfig = {
+    A: '#7d9b76',
+    B: '#e8b4c4',
+    C: '#d4af37',
+    D: '#f5efe6',
+    E: '#fdfbf7',
+    names: { A: 'Verde Sálvia', B: 'Rosa Doce', C: 'Ouro Nobre', D: 'Off-White Pérola', E: 'Branco Neve' },
+    finishes: { A: 'matte', B: 'satin', C: 'chrome', D: 'matte', E: 'satin' }
+  };
+
+  const palCascataMesa: BalloonPaletteConfig = {
+    A: '#b83228',
+    B: '#d9534f',
+    C: '#c99c45',
+    D: '#f8f2ec',
+    E: '#18181b',
+    names: { A: 'Vermelho Rubi', B: 'Vermelho Suave', C: 'Ouro Nobre', D: 'Off-White Pérola', E: 'Preto Noite' },
+    finishes: { A: 'satin', B: 'satin', C: 'chrome', D: 'matte', E: 'matte' }
+  };
+
+  const palMiniCacho: BalloonPaletteConfig = {
+    A: '#5b92cc',
+    B: '#b3d4f5',
+    C: '#c99c45',
+    D: '#f4f6f9',
+    E: '#ffffff',
+    names: { A: 'Azul Celeste', B: 'Azul Bebê', C: 'Ouro Nobre', D: 'Off-White', E: 'Branco Neve' },
+    finishes: { A: 'satin', B: 'matte', C: 'chrome', D: 'matte', E: 'satin' }
+  };
+
+  const palMiniArcoMesa: BalloonPaletteConfig = {
+    A: '#242428',
+    B: '#4a4a52',
+    C: '#c99c45',
+    D: '#f2efe9',
+    E: '#ffffff',
+    names: { A: 'Preto Noite', B: 'Cinza Grafite', C: 'Ouro Nobre', D: 'Off-White Pérola', E: 'Branco Neve' },
+    finishes: { A: 'matte', B: 'matte', C: 'chrome', D: 'matte', E: 'satin' }
+  };
+
+  const palGuirlandaTopo: BalloonPaletteConfig = {
+    A: '#e8a8bc',
+    B: '#c97a8e',
+    C: '#c99c45',
+    D: '#f7f4f0',
+    E: '#fdfbf7',
+    names: { A: 'Rosa Doce', B: 'Rosa Quartzo', C: 'Ouro Nobre', D: 'Off-White Pérola', E: 'Branco Neve' },
+    finishes: { A: 'matte', B: 'satin', C: 'chrome', D: 'matte', E: 'satin' }
+  };
+
+  const palMiniGuirlanda: BalloonPaletteConfig = {
+    A: '#c2593a',
+    B: '#e8c29e',
+    C: '#c99c45',
+    D: '#f7f3ec',
+    E: '#d97706',
+    names: { A: 'Terracota', B: 'Areia Macaron', C: 'Ouro Nobre', D: 'Off-White Pérola', E: 'Caramelo Nude' },
+    finishes: { A: 'matte', B: 'matte', C: 'chrome', D: 'matte', E: 'matte' }
+  };
+
+  const palBuque: BalloonPaletteConfig = {
+    A: '#c97a8e',
+    B: '#f4c6d4',
+    C: '#c99c45',
+    D: '#f8f2f4',
+    E: '#f8b4d9',
+    names: { A: 'Rosa Quartzo', B: 'Blush Suave', C: 'Ouro Nobre', D: 'Off-White Pérola', E: 'Rosa Doce' },
+    finishes: { A: 'satin', B: 'satin', C: 'chrome', D: 'matte', E: 'matte' }
+  };
+
   const palBuqueMesa: BalloonPaletteConfig = {
-    A: '#60a5fa', B: '#bfdbfe', C: '#d4af37', D: '#fdfbf7', E: '#93c5fd',
+    A: '#60a5fa',
+    B: '#bfdbfe',
+    C: '#d4af37',
+    D: '#fdfbf7',
+    E: '#93c5fd',
     names: { A: 'Azul Celeste', B: 'Azul Bebê', C: 'Ouro Nobre', D: 'Off-White Pérola', E: 'Azul Céu' },
     finishes: { A: 'satin', B: 'matte', C: 'chrome', D: 'satin', E: 'satin' }
   };
-  const buqueMesaPieces = buildTabletopStarBouquetPieces(palBuqueMesa);
 
-  // 4. Cascata para Cilindro — drapeado diagonal realista da borda do cilindro 80cm escorrendo p/ esquerda no piso!
-  const palCascataCilindro: BalloonPaletteConfig = {
-    A: '#52796f', B: '#84a98c', C: '#d4af37', D: '#f7eed7', E: '#fdfbf7',
-    names: { A: 'Verde Eucalipto', B: 'Sálvia Suave', C: 'Ouro Nobre', D: 'Areia Nude', E: 'Pérola' },
-    finishes: { A: 'matte', B: 'matte', C: 'chrome', D: 'satin', E: 'satin' }
-  };
-  const cascataCilindroPieces = buildOrganicGarland({
-    seed: 1049,
-    spine: (t) => polylineBezier([
-      // Nasce delicada no tampo do cilindro G (top=356), abraça a quina esquerda e escorre em cascata diagonal!
-      [
-        { x: 214, y: 348 },
-        { x: 178, y: 346 },
-        { x: 146, y: 364 },
-        { x: 130, y: 404 }
-      ],
-      [
-        { x: 130, y: 404 },
-        { x: 112, y: 446 },
-        { x: 94, y: 484 },
-        { x: 54, y: 496 }
-      ]
-    ], t),
-    widthProfile: smoothEnvelope([
-      [0.0, 12],
-      [0.20, 24],
-      [0.44, 36],
-      [0.70, 40],
-      [0.88, 30],
-      [1.0, 16]
-    ]),
-    anchors: [
-      { t: 0.44, normalFrac: -0.18, sizeInches: 16, z: -8 },
-      { t: 0.74, normalFrac: 0.14, sizeInches: 16, z: -10 }
-    ],
-    bodyCount: 35,
-    microClusterCount: 3,
-    floorY,
-    packTightness: 0.74,
-    compactSizes: true,
-    accentRatio: 0.14
-  }, palCascataCilindro);
-
-  // 5. Mini Arco de Mesa (Pegue e Monte) — ambos os lados pousando limpos na linha do tampo da mesa!
-  const palMiniArcoMesa: BalloonPaletteConfig = {
-    A: '#f7dbe1', B: '#d8b4fe', C: '#d4af37', D: '#fdfbf7', E: '#a7f3d0',
-    names: { A: 'Blush Suave', B: 'Lilás Lavanda', C: 'Ouro Nobre', D: 'Off-White Pérola', E: 'Menta Pastel' },
-    finishes: { A: 'matte', B: 'matte', C: 'chrome', D: 'satin', E: 'matte' }
-  };
-  const miniArcoMesaPieces = buildOrganicGarland({
-    seed: 1058,
-    spine: (t) => polylineBezier([
-      [
-        { x: 74, y: 374 },
-        { x: 64, y: 294 },
-        { x: 104, y: 234 },
-        { x: 184, y: 228 }
-      ],
-      [
-        { x: 184, y: 228 },
-        { x: 262, y: 232 },
-        { x: 300, y: 292 },
-        { x: 292, y: 372 }
-      ]
-    ], t),
-    widthProfile: smoothEnvelope([
-      [0.0, 26],
-      [0.18, 36],
-      [0.40, 32],
-      [0.64, 24],
-      [0.86, 20],
-      [1.0, 14]
-    ]),
-    anchors: [
-      { t: 0.16, normalFrac: -0.22, sizeInches: 16, z: -10 },
-      { t: 0.44, normalFrac: 0.18, sizeInches: 12, z: -6 }
-    ],
-    bodyCount: 44,
-    microClusterCount: 4,
-    packTightness: 0.74,
-    compactSizes: true,
-    accentRatio: 0.14
-  }, palMiniArcoMesa);
-
-  // --------------------------------------------------------------------------
-  // CATEGORIA 2: PAINÉIS & LATERAIS (5 modelos mais pedidos do Brasil!)
-  // --------------------------------------------------------------------------
-
-  // 6. Meio Arco Painel Redondo (PRESERVA ID 'modelo-demi-arco' usado no Safari Baby!)
-  // Base assentada organicamente à esquerda do pé do painel redondo, subindo e afinando até ~2h!
-  const palDemiArco: BalloonPaletteConfig = {
-    A: '#52796f', B: '#84a98c', C: '#d4af37', D: '#f7eed7', E: '#fdfbf7',
-    names: { A: 'Verde Eucalipto', B: 'Sálvia Suave', C: 'Ouro Nobre', D: 'Areia Nude', E: 'Pérola' },
-    finishes: { A: 'matte', B: 'matte', C: 'chrome', D: 'satin', E: 'satin' }
-  };
-  const demiArcoPieces = buildOrganicGarland({
-    seed: 2068,
-    spine: (t) => {
-      // De 142° (base esquerda apoiada no chão) até 334° (ponta delicada no topo direito)
-      const angDeg = lerp(142, 334, t);
-      const ang = (angDeg * Math.PI) / 180;
-      const rad = lerp(156, 146, t) + Math.sin(t * Math.PI * 2.1) * 4;
-      const floorPull = Math.pow(Math.max(0, 1 - t * 4.2), 2) * 58;
-      const leftFlare = Math.pow(Math.max(0, 1 - t * 5.0), 2) * -14;
-      return {
-        x: panelCx + Math.cos(ang) * rad + leftFlare,
-        y: 289 + Math.sin(ang) * rad + floorPull
-      };
-    },
-    widthProfile: smoothEnvelope([
-      [0.0, 48],
-      [0.14, 54],
-      [0.36, 48],
-      [0.56, 44],
-      [0.74, 34],
-      [0.88, 22],
-      [1.0, 12]
-    ]),
-    anchors: [
-      { t: 0.08, normalFrac: -0.28, sizeInches: 18, z: -12 },
-      { t: 0.34, normalFrac: -0.30, sizeInches: 18, z: -10 },
-      { t: 0.56, normalFrac: 0.22, sizeInches: 16, z: -8 },
-      { t: 0.78, normalFrac: -0.16, sizeInches: 12, z: -4 }
-    ],
-    bodyCount: 62,
-    microClusterCount: 5,
-    floorY,
-    packTightness: 0.74,
-    accentRatio: 0.14
-  }, palDemiArco);
-
-  // 7. Cascata Lateral Painel Romano (PRESERVA ID 'modelo-cascata-romana' usado na Fazendinha!)
-  // Base generosa no chão + cintura suave + ombro florido abraçando o arco romano 1×2m até o topo!
-  const palCascataRomana: BalloonPaletteConfig = {
-    A: '#4d6b2c', B: '#85512b', C: '#c59a3f', D: '#f7eed7', E: '#84a98c',
-    names: { A: 'Verde Oliva', B: 'Caramelo', C: 'Ouro Velho', D: 'Areia Nude', E: 'Sálvia Suave' },
-    finishes: { A: 'matte', B: 'matte', C: 'chrome', D: 'satin', E: 'matte' }
-  };
-  const cascataRomanaPieces = buildOrganicGarland({
-    seed: 2079,
-    spine: (t) => polylineBezier([
-      [
-        { x: 102, y: 492 },
-        { x: 70, y: 450 },
-        { x: 72, y: 360 },
-        { x: 84, y: 284 }
-      ],
-      [
-        { x: 84, y: 284 },
-        { x: 92, y: 212 },
-        { x: 120, y: 140 },
-        { x: 214, y: 124 }
-      ]
-    ], t),
-    widthProfile: smoothEnvelope([
-      [0.0, 48],
-      [0.14, 54],
-      [0.38, 36],
-      [0.62, 46],
-      [0.80, 34],
-      [0.92, 22],
-      [1.0, 12]
-    ]),
-    anchors: [
-      { t: 0.10, normalFrac: -0.26, sizeInches: 18, z: -12 },
-      { t: 0.58, normalFrac: -0.26, sizeInches: 16, z: -10 },
-      { t: 0.80, normalFrac: 0.20, sizeInches: 16, z: -8 }
-    ],
-    bodyCount: 52,
-    microClusterCount: 4,
-    floorY,
-    packTightness: 0.74,
-    accentRatio: 0.14
-  }, palCascataRomana);
-
-  // 8. Guirlanda Orgânica de Topo (PRESERVA ID 'modelo-guirlanda-suspensa' usado no Jardim & 1º Aninho!)
-  const palGuirlandaTopo: BalloonPaletteConfig = {
-    A: '#c97a8e', B: '#f7dbe1', C: '#d4af37', D: '#fdfbf7', E: '#84a98c',
-    names: { A: 'Rosa Quartzo', B: 'Blush Suave', C: 'Ouro Nobre', D: 'Off-White Pérola', E: 'Sálvia Suave' },
-    finishes: { A: 'satin', B: 'satin', C: 'chrome', D: 'matte', E: 'matte' }
-  };
-  const guirlandaTopoPieces = buildOrganicGarland({
-    seed: 2088,
-    spine: (t) => cubicBezier(
-      { x: 24, y: 178 },
-      { x: 118, y: 116 },
-      { x: 256, y: 122 },
-      { x: 348, y: 176 },
-      t
-    ),
-    widthProfile: smoothEnvelope([
-      [0.0, 13],
-      [0.14, 28],
-      [0.34, 46],
-      [0.54, 40],
-      [0.74, 44],
-      [0.90, 24],
-      [1.0, 12]
-    ]),
-    anchors: [
-      { t: 0.32, normalFrac: -0.22, sizeInches: 18, z: -10 },
-      { t: 0.56, normalFrac: 0.22, sizeInches: 16, z: -8 },
-      { t: 0.74, normalFrac: -0.20, sizeInches: 16, z: -10 }
-    ],
-    bodyCount: 50,
-    microClusterCount: 4,
-    packTightness: 0.74,
-    accentRatio: 0.15
-  }, palGuirlandaTopo);
-
-  // 9. Nuvem Orgânica Aérea — super fofa, densa e macia sem balões soltos no topo!
-  const palNuvem: BalloonPaletteConfig = {
-    A: '#fdfbf7', B: '#bfdbfe', C: '#d4af37', D: '#ffffff', E: '#f7dbe1',
-    names: { A: 'Off-White Pérola', B: 'Azul Bebê', C: 'Ouro Nobre', D: 'Branco Neve', E: 'Blush Suave' },
-    finishes: { A: 'matte', B: 'satin', C: 'chrome', D: 'satin', E: 'matte' }
-  };
-  const nuvemPieces = buildOrganicGarland({
-    seed: 2097,
-    spine: (t) => cubicBezier(
-      { x: 68, y: 208 },
-      { x: 134, y: 174 },
-      { x: 236, y: 174 },
-      { x: 302, y: 208 },
-      t
-    ),
-    widthProfile: smoothEnvelope([
-      [0.0, 24],
-      [0.20, 44],
-      [0.48, 54],
-      [0.74, 46],
-      [0.92, 30],
-      [1.0, 20]
-    ]),
-    anchors: [
-      { t: 0.24, normalFrac: -0.14, sizeInches: 16, z: -10 },
-      { t: 0.50, normalFrac: -0.12, sizeInches: 18, z: -12 },
-      { t: 0.74, normalFrac: 0.14, sizeInches: 16, z: -8 }
-    ],
-    bodyCount: 48,
-    microClusterCount: 4,
-    packTightness: 0.71,
-    accentRatio: 0.12
-  }, palNuvem);
-
-  // 10. Arranjo Orgânico de Chão — onda baixa, fluida e super coesa (sem calombo no topo esquerdo!)
   const palClusterChao: BalloonPaletteConfig = {
-    A: '#c2410c', B: '#d97706', C: '#d4af37', D: '#fed7aa', E: '#fdfbf7',
+    A: '#c2410c',
+    B: '#d97706',
+    C: '#d4af37',
+    D: '#fed7aa',
+    E: '#fdfbf7',
     names: { A: 'Terracota', B: 'Caramelo Nude', C: 'Ouro Nobre', D: 'Areia Macaron', E: 'Off-White' },
     finishes: { A: 'matte', B: 'matte', C: 'chrome', D: 'matte', E: 'satin' }
   };
-  const clusterChaoPieces = buildOrganicGarland({
-    seed: 2104,
-    spine: (t) => cubicBezier(
-      { x: 66, y: 478 },
-      { x: 126, y: 462 },
-      { x: 216, y: 476 },
-      { x: 302, y: 494 },
-      t
-    ),
-    widthProfile: smoothEnvelope([
-      [0.0, 30],
-      [0.20, 46],
-      [0.46, 42],
-      [0.70, 32],
-      [0.88, 20],
-      [1.0, 12]
-    ]),
-    anchors: [
-      { t: 0.22, normalFrac: 0.06, sizeInches: 18, z: -12 },
-      { t: 0.48, normalFrac: 0.12, sizeInches: 16, z: -8 }
-    ],
-    bodyCount: 42,
-    microClusterCount: 4,
-    floorY,
-    packTightness: 0.73,
-    accentRatio: 0.14
-  }, palClusterChao);
 
-  // --------------------------------------------------------------------------
-  // CATEGORIA 3: GRANDES & IMPACTO (4 modelos statement de alto padrão!)
-  // --------------------------------------------------------------------------
-
-  // 11. Arco Orgânico em L (PRESERVA ID 'modelo-arco-l-luxo' usado em 15 Anos & Luxo!)
-  // Braço superior mais imponente (até x=356), ombro abundante e zero frestas!
-  const palArcoL: BalloonPaletteConfig = {
-    A: '#c97a8e', B: '#f7dbe1', C: '#d4af37', D: '#fdfbf7', E: '#fbcfe8',
-    names: { A: 'Rosa Quartzo', B: 'Blush Suave', C: 'Ouro Nobre', D: 'Off-White Pérola', E: 'Rosa Bebê' },
-    finishes: { A: 'satin', B: 'satin', C: 'chrome', D: 'matte', E: 'satin' }
+  const palNuvem: BalloonPaletteConfig = {
+    A: '#fdfbf7',
+    B: '#bfdbfe',
+    C: '#d4af37',
+    D: '#ffffff',
+    E: '#f7dbe1',
+    names: { A: 'Off-White Pérola', B: 'Azul Bebê', C: 'Ouro Nobre', D: 'Branco Neve', E: 'Blush Suave' },
+    finishes: { A: 'matte', B: 'satin', C: 'chrome', D: 'matte', E: 'matte' }
   };
-  const arcoLPieces = buildOrganicGarland({
-    seed: 3115,
-    spine: (t) => polylineBezier([
-      [
-        { x: 96, y: 492 },
-        { x: 64, y: 446 },
-        { x: 62, y: 314 },
-        { x: 74, y: 198 }
-      ],
-      [
-        { x: 74, y: 198 },
-        { x: 84, y: 124 },
-        { x: 196, y: 112 },
-        { x: 354, y: 148 }
-      ]
-    ], t),
-    widthProfile: smoothEnvelope([
-      [0.0, 50],
-      [0.12, 56],
-      [0.32, 46],
-      [0.52, 54],
-      [0.68, 44],
-      [0.84, 28],
-      [1.0, 12]
-    ]),
-    anchors: [
-      { t: 0.09, normalFrac: -0.26, sizeInches: 18, z: -12 },
-      { t: 0.30, normalFrac: 0.22, sizeInches: 16, z: -8 },
-      { t: 0.50, normalFrac: -0.26, sizeInches: 18, z: -12 },
-      { t: 0.68, normalFrac: 0.20, sizeInches: 16, z: -8 }
-    ],
-    bodyCount: 84,
-    microClusterCount: 6,
-    floorY,
-    packTightness: 0.72,
-    accentRatio: 0.14
-  }, palArcoL);
 
-  // 12. Moldura Painel Redondo 240° (densa, contínua, ZERO buracos!)
   const palMolduraRedonda: BalloonPaletteConfig = {
-    A: '#60a5fa', B: '#bfdbfe', C: '#cbd5e1', D: '#ffffff', E: '#1e40af',
+    A: '#60a5fa',
+    B: '#bfdbfe',
+    C: '#cbd5e1',
+    D: '#ffffff',
+    E: '#1e40af',
     names: { A: 'Azul Celeste', B: 'Azul Bebê', C: 'Prata Espelho', D: 'Branco Neve', E: 'Azul Real' },
     finishes: { A: 'satin', B: 'matte', C: 'chrome', D: 'matte', E: 'satin' }
   };
-  const molduraRedondaPieces = buildOrganicGarland({
-    seed: 3122,
-    spine: (t) => {
-      const angDeg = lerp(146, 388, t);
-      const ang = (angDeg * Math.PI) / 180;
-      const rad = 148 + Math.sin(t * Math.PI * 3) * 4;
-      return {
-        x: panelCx + Math.cos(ang) * rad,
-        y: 289 + Math.sin(ang) * rad
-      };
-    },
-    widthProfile: smoothEnvelope([
-      [0.0, 18],
-      [0.14, 42],
-      [0.32, 50],
-      [0.52, 38],
-      [0.72, 46],
-      [0.88, 34],
-      [1.0, 14]
-    ]),
-    anchors: [
-      { t: 0.18, normalFrac: -0.28, sizeInches: 16, z: -10 },
-      { t: 0.34, normalFrac: 0.20, sizeInches: 18, z: -12 },
-      { t: 0.70, normalFrac: -0.26, sizeInches: 18, z: -12 },
-      { t: 0.84, normalFrac: 0.22, sizeInches: 16, z: -8 }
-    ],
-    bodyCount: 76,
-    microClusterCount: 6,
-    floorY,
-    packTightness: 0.74,
-    accentRatio: 0.14
-  }, palMolduraRedonda);
 
-  // 13. Arco Completo / Portal Orgânico (PRESERVA ID 'modelo-arco-duplo' usado no Chá Revelação!)
-  // Assimetria orgânica elegante: ombro esquerdo e base direita fartos, topo fluido com toques dourados nas costuras!
-  const palArcoCompleto: BalloonPaletteConfig = {
-    A: '#bfdbfe', B: '#fbcfe8', C: '#d4af37', D: '#fdfbf7', E: '#93c5fd',
-    names: { A: 'Azul Bebê', B: 'Rosa Bebê', C: 'Ouro Nobre', D: 'Off-White Pérola', E: 'Azul Céu' },
-    finishes: { A: 'satin', B: 'satin', C: 'chrome', D: 'matte', E: 'satin' }
-  };
-  const arcoCompletoPieces = buildOrganicGarland({
-    seed: 3137,
-    spine: (t) => polylineBezier([
-      [
-        { x: 46, y: 492 },
-        { x: 32, y: 368 },
-        { x: 42, y: 168 },
-        { x: 185, y: 120 }
-      ],
-      [
-        { x: 185, y: 120 },
-        { x: 328, y: 168 },
-        { x: 338, y: 368 },
-        { x: 324, y: 492 }
-      ]
-    ], t),
-    widthProfile: smoothEnvelope([
-      [0.0, 42],
-      [0.14, 46],
-      [0.32, 56],
-      [0.52, 34],
-      [0.72, 42],
-      [0.88, 54],
-      [1.0, 44]
-    ]),
-    anchors: [
-      { t: 0.08, normalFrac: -0.26, sizeInches: 18, z: -12 },
-      { t: 0.30, normalFrac: -0.28, sizeInches: 18, z: -12 },
-      { t: 0.54, normalFrac: 0.20, sizeInches: 16, z: -8 },
-      { t: 0.78, normalFrac: -0.24, sizeInches: 16, z: -10 },
-      { t: 0.90, normalFrac: 0.26, sizeInches: 18, z: -12 }
-    ],
-    bodyCount: 90,
-    microClusterCount: 6,
-    floorY,
-    packTightness: 0.74,
-    colorStyle: 'blocos',
-    bodySlots: ['A', 'B', 'D'],
-    accentSlot: 'C',
-    accentRatio: 0.14
-  }, palArcoCompleto);
-
-  // 14. Coluna Orgânica com Bubble 24" (PRESERVA ID 'modelo-totem-coluna'!)
   const palTotemColuna: BalloonPaletteConfig = {
-    A: '#18181b', B: '#d4af37', C: '#d4af37', D: '#fdfbf7', E: '#52525b',
+    A: '#18181b',
+    B: '#d4af37',
+    C: '#d4af37',
+    D: '#fdfbf7',
+    E: '#52525b',
     names: { A: 'Preto Noite', B: 'Ouro Nobre', C: 'Ouro Cromo', D: 'Off-White Pérola', E: 'Chumbo' },
-    finishes: { A: 'matte', B: 'chrome', C: 'chrome', D: 'satin', E: 'matte' }
+    finishes: { A: 'matte', B: 'chrome', C: 'chrome', D: 'matte', E: 'matte' }
   };
-  const totemColunaPieces = buildColumnWithBubblePieces(palTotemColuna);
 
   return [
     makeTemplate({
-      id: 'modelo-arco-l-luxo',
-      name: 'Arco Orgânico em L',
-      description: 'Base encorpada no piso, ombro volumoso e caída suave e afinada sobre painéis romanos ou retangulares.',
-      category: 'grandes',
-      recommendedBackdrop: 'romano',
-      palette: palArcoL,
-      pieces: arcoLPieces
-    }),
-    makeTemplate({
       id: 'modelo-demi-arco',
       name: 'Meio Arco Painel Redondo',
-      description: 'Desconstruído assimétrico que abraça com precisão o painel redondo Ø 1,50 m, afinando nas pontas.',
+      description: 'Desconstruído real que abraça o painel redondo Ø 1,50 m com pontas embicadas e tufos de 5".',
       category: 'paineis',
       recommendedBackdrop: 'redondo',
       palette: palDemiArco,
-      pieces: demiArcoPieces
+      pieces: buildDemiArcoPieces(palDemiArco)
     }),
     makeTemplate({
-      id: 'modelo-buque-helio',
-      name: 'Buquê Flutuante (Hélio)',
-      description: 'Clássico buquê com coração metalizado, esfera 4D, fitilhos curvos e base de balões para mesas e entradas.',
-      category: 'pequenos',
-      recommendedBackdrop: 'cilindro',
-      palette: palBuque,
-      pieces: buquePieces
-    }),
-    makeTemplate({
-      id: 'modelo-buque-mesa',
-      name: 'Centro de Mesa com Estrela',
-      description: 'Mini buquê compacto com estrela metalizada 18" e esfera 4D para tampo de cilindros e mesas de convidados.',
-      category: 'pequenos',
-      recommendedBackdrop: 'cilindro',
-      palette: palBuqueMesa,
-      pieces: buqueMesaPieces
-    }),
-    makeTemplate({
-      id: 'modelo-mini-guirlanda-mesa',
-      name: 'Mini Guirlanda de Mesa',
-      description: 'Guirlanda compacta, densa e delicada ideal para frente de mesa de bolo e kits Pegue e Monte.',
-      category: 'pequenos',
-      recommendedBackdrop: 'cilindro',
-      palette: palMiniGuirlanda,
-      pieces: miniGuirlandaPieces
-    }),
-    makeTemplate({
-      id: 'modelo-cascata-mesa',
-      name: 'Cascata para Cilindro',
-      description: 'Contorna o tampo do cilindro de 80 cm e escorre em cascata diagonal até repousar no piso.',
-      category: 'pequenos',
-      recommendedBackdrop: 'cilindro',
-      palette: palCascataCilindro,
-      pieces: cascataCilindroPieces
-    }),
-    makeTemplate({
-      id: 'modelo-mini-cacho',
-      name: 'Mini Cacho Orgânico',
-      description: 'Arranjo compacto e charmoso para canto de mesa, pé de cilindro ou composição secundária.',
-      category: 'pequenos',
-      recommendedBackdrop: 'cilindro',
-      palette: palMiniCacho,
-      pieces: miniCachoPieces
-    }),
-    makeTemplate({
-      id: 'modelo-mini-arco-mesa',
-      name: 'Mini Arco de Mesa',
-      description: 'Mini arco desconstruído sobre a mesa para emoldurar o bolo em festas intimistas e mesversários.',
-      category: 'pequenos',
-      recommendedBackdrop: 'cilindro',
-      palette: palMiniArcoMesa,
-      pieces: miniArcoMesaPieces
+      id: 'modelo-arco-l-luxo',
+      name: 'Arco Orgânico em L',
+      description: 'Base firme no piso, coluna encorpada e braço superior embicado para painéis romanos e retangulares.',
+      category: 'grandes',
+      recommendedBackdrop: 'romano',
+      palette: palArcoL,
+      pieces: buildArcoLPieces(palArcoL)
     }),
     makeTemplate({
       id: 'modelo-cascata-romana',
       name: 'Cascata Lateral (Romano)',
-      description: 'Acompanha suavemente a lateral e o topo curvo do painel romano 1 × 2 m com base firme e ponta afinada.',
+      description: 'Acompanha a lateral e a curva superior do painel romano 1 × 2 m com acabamento leve.',
       category: 'paineis',
       recommendedBackdrop: 'romano',
       palette: palCascataRomana,
-      pieces: cascataRomanaPieces
+      pieces: buildCascataRomanaPieces(palCascataRomana)
+    }),
+    makeTemplate({
+      id: 'modelo-arco-duplo',
+      name: 'Arco Completo / Portal',
+      description: 'Portal orgânico inteiro de piso a piso com volume equilibrado para entradas e chá revelação.',
+      category: 'grandes',
+      recommendedBackdrop: 'romano',
+      palette: palPortal,
+      pieces: buildPortalPieces(palPortal)
+    }),
+    makeTemplate({
+      id: 'modelo-cascata-mesa',
+      name: 'Cascata de Mesa & Chão',
+      description: 'Clássico Pegue e Monte em diagonal encorpada com tufos metálicos da mesa até o piso.',
+      category: 'pequenos',
+      recommendedBackdrop: 'cilindro',
+      palette: palCascataMesa,
+      pieces: buildCascataMesaPieces(palCascataMesa)
+    }),
+    makeTemplate({
+      id: 'modelo-mini-cacho',
+      name: 'Mini Cacho Orgânico',
+      description: 'Arranjo compacto e charmoso para pé de cilindro, canto de mesa ou composição secundária.',
+      category: 'pequenos',
+      recommendedBackdrop: 'cilindro',
+      palette: palMiniCacho,
+      pieces: buildMiniCachoPieces(palMiniCacho)
+    }),
+    makeTemplate({
+      id: 'modelo-mini-arco-mesa',
+      name: 'Mini Arco de Mesa',
+      description: 'Mini arco desconstruído para aro de mesa e kits Pegue e Monte com pontas embicadas.',
+      category: 'pequenos',
+      recommendedBackdrop: 'cilindro',
+      palette: palMiniArcoMesa,
+      pieces: buildMiniArcoMesaPieces(palMiniArcoMesa)
     }),
     makeTemplate({
       id: 'modelo-guirlanda-suspensa',
       name: 'Guirlanda Orgânica de Topo',
-      description: 'Guirlanda horizontal fluida e encorpada para topo de painéis, letreiros neon e paredes.',
+      description: 'Guirlanda horizontal leve com pontas embicadas para topo de painéis, paredes e mesas.',
       category: 'paineis',
       recommendedBackdrop: 'romano',
       palette: palGuirlandaTopo,
-      pieces: guirlandaTopoPieces
+      pieces: buildGuirlandaTopoPieces(palGuirlandaTopo)
+    }),
+    makeTemplate({
+      id: 'modelo-buque-helio',
+      name: 'Buquê Flutuante / Vareta',
+      description: 'Clássico buquê com coração metalizado foil, esfera 4D, fitilhos curvos e base de balões.',
+      category: 'pequenos',
+      recommendedBackdrop: 'cilindro',
+      palette: palBuque,
+      pieces: buildHeliumBouquetPieces(palBuque)
+    }),
+    makeTemplate({
+      id: 'modelo-buque-mesa',
+      name: 'Centro de Mesa com Estrela',
+      description: 'Mini buquê compacto com estrela metalizada 18" e esfera 4D para tampo de cilindros e mesas.',
+      category: 'pequenos',
+      recommendedBackdrop: 'cilindro',
+      palette: palBuqueMesa,
+      pieces: buildTabletopStarBouquetPieces(palBuqueMesa)
+    }),
+    makeTemplate({
+      id: 'modelo-mini-guirlanda-mesa',
+      name: 'Mini Guirlanda de Mesa',
+      description: 'Guirlanda compacta e delicada ideal para frente de mesa de bolo e kits Pegue e Monte.',
+      category: 'pequenos',
+      recommendedBackdrop: 'cilindro',
+      palette: palMiniGuirlanda,
+      pieces: buildMiniGuirlandaMesaPieces(palMiniGuirlanda)
     }),
     makeTemplate({
       id: 'modelo-cluster-chao',
       name: 'Arranjo Orgânico de Chão',
-      description: 'Onda baixa assimétrica que traz acabamento profissional ao piso em frente a painéis e cilindros.',
+      description: 'Onda baixa assimétrica assentada no piso para acabamento em frente a painéis e cilindros.',
       category: 'paineis',
       recommendedBackdrop: 'cilindro',
       palette: palClusterChao,
-      pieces: clusterChaoPieces
+      pieces: buildClusterChaoPieces(palClusterChao)
     }),
     makeTemplate({
       id: 'modelo-nuvem-suspensa',
       name: 'Nuvem Orgânica Aérea',
-      description: 'Volume fofo em lóbulos suspensos ideal para teto, chá de bebê, mesversário e fundos delicados.',
+      description: 'Volume fofo em lóbulos suspensos ideal para teto, chá de bebê e mesversário.',
       category: 'paineis',
       recommendedBackdrop: 'livre',
       palette: palNuvem,
-      pieces: nuvemPieces
+      pieces: buildNuvemPieces(palNuvem)
+    }),
+    makeTemplate({
+      id: 'modelo-moldura-redonda',
+      name: 'Moldura Painel Redondo 240°',
+      description: 'Contorno orgânico contínuo em 240° abraçando o painel redondo Ø 1,50 m com pontas embicadas.',
+      category: 'grandes',
+      recommendedBackdrop: 'redondo',
+      palette: palMolduraRedonda,
+      pieces: buildMolduraRedondaPieces(palMolduraRedonda)
     }),
     makeTemplate({
       id: 'modelo-totem-coluna',
@@ -1479,25 +1156,7 @@ export function buildBalloonStudioTemplates(): BalloonModelTemplate[] {
       category: 'grandes',
       recommendedBackdrop: 'cilindro',
       palette: palTotemColuna,
-      pieces: totemColunaPieces
-    }),
-    makeTemplate({
-      id: 'modelo-moldura-redonda',
-      name: 'Moldura Painel Redondo 240°',
-      description: 'Contorno orgânico contínuo e denso abraçando quase toda a circunferência do painel redondo Ø 1,50 m.',
-      category: 'grandes',
-      recommendedBackdrop: 'redondo',
-      palette: palMolduraRedonda,
-      pieces: molduraRedondaPieces
-    }),
-    makeTemplate({
-      id: 'modelo-arco-duplo',
-      name: 'Arco Completo / Portal',
-      description: 'Portal orgânico inteiro de piso a piso com assimetria elegante para entradas, chá revelação e painéis duplos.',
-      category: 'grandes',
-      recommendedBackdrop: 'romano',
-      palette: palArcoCompleto,
-      pieces: arcoCompletoPieces
+      pieces: buildColumnWithBubblePieces(palTotemColuna)
     })
   ];
 }

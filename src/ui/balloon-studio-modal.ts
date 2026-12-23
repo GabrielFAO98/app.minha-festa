@@ -29,6 +29,13 @@ import {
   type BalloonModelTemplate,
   type ArrangementStats
 } from '../core/balloon-studio-engine';
+import {
+  preloadBalloonPhotoSprites,
+  isBalloonPhotoReady,
+  renderBalloonPiecePhotoSvg,
+  renderArrangementPhoto,
+  renderArrangementPhotoDataUrl
+} from '../core/balloon-photo-renderer';
 import { addCustomItem, getAllCovers, addCustomCover, saveProject, getBalloonProjects, deleteProject, type CoverItemRecord } from '../core/db';
 import { renameModal } from './rename-modal';
 import { buildBalloonStudioOverlayHtml } from './balloon-studio-template';
@@ -43,6 +50,7 @@ export class BalloonStudioModal {
 
   private currentBalloonProjectId: string | null = null;
   public hasEverBeenSaved = false;
+  private galleryPhotosUpgraded = false;
   public isDirty = false;
   private autosaveTimer: any = null;
   public openedFromScenario = false;
@@ -1390,10 +1398,15 @@ export class BalloonStudioModal {
 
     const sortedPieces = sortPiecesByDepth(this.pieces);
     const occludersMap = computeBalloonOccluders(sortedPieces);
+    const usePhotoSprites = isBalloonPhotoReady();
     let piecesHtml = renderBalloonStringsLayer(this.pieces, this.palette);
     for (let i = 0; i < sortedPieces.length; i++) {
       const p = sortedPieces[i];
-      piecesHtml += renderBalloonPieceSvg(p, this.palette, 'bs-cv-', occludersMap.get(p.id));
+      const occ = occludersMap.get(p.id);
+      const photoSvg = usePhotoSprites
+        ? renderBalloonPiecePhotoSvg(p, this.palette, 'bs-cv-', occ)
+        : null;
+      piecesHtml += photoSvg ?? renderBalloonPieceSvg(p, this.palette, 'bs-cv-', occ);
     }
 
     // Se a estrutura de camadas já existe no DOM, atualiza apenas o conteúdo de balões sem destruir a árvore
@@ -3532,6 +3545,11 @@ export class BalloonStudioModal {
     if (previewBox) {
       const { svg } = renderArrangementSvg(this.pieces, this.palette, { pad: 20, hasFloorShadow: false, idPrefix: "bs-concl-" });
       previewBox.innerHTML = svg;
+      void renderArrangementPhotoDataUrl(this.pieces, this.palette, { maxDimension: 720, pad: 18 }).then((photoUrl) => {
+        if (photoUrl && previewBox) {
+          previewBox.innerHTML = `<img src="${photoUrl}" alt="${this.arrangementTitle}" style="width:100%;height:100%;object-fit:contain;pointer-events:none;"/>`;
+        }
+      });
     }
 
     this.toggleSheet('bs-conclude-modal', true);
@@ -3541,14 +3559,16 @@ export class BalloonStudioModal {
     const inputName = document.getElementById('bs-input-arrangement-name') as HTMLInputElement | null;
     const finalName = inputName?.value.trim() || this.arrangementTitle;
 
-    // Renderiza SVG final recortado com precisão
+    // Renderiza PNG fotorrealista recortado com transparência (com fallback automático p/ SVG se houver capa de tecido)
     const { svg, widthCm, heightCm } = renderArrangementSvg(this.pieces, this.palette, {
       pad: 12,
       hasFloorShadow: false
     });
-
-    // Converte para imagem PNG com transparência
-    const imgDataUrl = await this.svgToPngDataUrl(svg);
+    const photoResult = await renderArrangementPhoto(this.pieces, this.palette, {
+      maxDimension: 1280,
+      pad: 12
+    });
+    const imgDataUrl = photoResult?.dataUrl || (await this.svgToPngDataUrl(svg));
 
     let savedItem: PresetItem;
     try {
@@ -3726,7 +3746,10 @@ export class BalloonStudioModal {
     }
 
     try {
-      const thumb = this.exportSvgThumbnail();
+      const photoThumb = isBalloonPhotoReady()
+        ? await renderArrangementPhotoDataUrl(this.pieces, this.palette, { maxDimension: 420, pad: 14 })
+        : null;
+      const thumb = photoThumb || this.exportSvgThumbnail();
       await saveProject({
         id: this.currentBalloonProjectId,
         title: this.arrangementTitle || 'Novo Arranjo',
@@ -3812,6 +3835,8 @@ export class BalloonStudioModal {
     this.overlayEl.style.display = 'flex';
     document.body.classList.add('bs-studio-open');
     document.body.classList.add('screen-balloon-studio');
+
+    void this.initPhotorealisticEngine();
 
     if (options?.projectToLoad) {
       this.loadBalloonProject(options.projectToLoad);
@@ -4032,6 +4057,40 @@ export class BalloonStudioModal {
     `;
     toast.classList.add('visible');
     setTimeout(() => toast?.classList.remove('visible'), 2600);
+  }
+
+  private async initPhotorealisticEngine(): Promise<void> {
+    const ready = await preloadBalloonPhotoSprites();
+    if (!ready) return;
+
+    if (this.currentScreen === 'editor' && this.pieces.length > 0) {
+      this.renderCanvas(false);
+    }
+
+    if (this.galleryPhotosUpgraded) return;
+    this.galleryPhotosUpgraded = true;
+
+    for (const tmpl of BALLOON_STUDIO_TEMPLATES) {
+      const photoUrl = await renderArrangementPhotoDataUrl(tmpl.pieces, tmpl.palette, {
+        maxDimension: 420,
+        pad: 14
+      });
+      if (!photoUrl) continue;
+
+      const galleryThumb = this.overlayEl?.querySelector(
+        `.bs-template-card[data-template-id="${tmpl.id}"] .bs-card-thumb`
+      );
+      if (galleryThumb) {
+        galleryThumb.innerHTML = `<img src="${photoUrl}" alt="${tmpl.name}" style="width:100%;height:100%;object-fit:contain;pointer-events:none;"/>`;
+      }
+
+      const appendThumb = this.overlayEl?.querySelector(
+        `.bs-append-card[data-template-id="${tmpl.id}"] .bs-append-card-thumb`
+      );
+      if (appendThumb) {
+        appendThumb.innerHTML = `<img src="${photoUrl}" alt="${tmpl.name}" style="width:100%;height:100%;object-fit:contain;pointer-events:none;"/>`;
+      }
+    }
   }
 
   public close(): void {

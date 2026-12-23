@@ -1,5 +1,6 @@
 import { getAllItems, getAllCovers } from '../core/db';
 import { getItemCustomizationMode } from '../core/modular-svg-generator';
+import { renderBalloonModelPhotoDataUrl } from '../core/balloon-photo-renderer';
 import { REALISTIC_ENVIRONMENTS } from '../core/textures-data';
 import { DEFAULT_PRESET_ITEMS } from '../core/presets-data';
 import { createSearchBar, normalizeSearch } from './search-bar';
@@ -321,6 +322,13 @@ export class BottomDock {
         <img src="${item.previewUrl}" alt="${item.name}" loading="lazy" decoding="async"/>
         <div class="element-card-overlay">${item.name}</div>
       `;
+
+      if (item.category === 'baloes' && (item.type.startsWith('modelo-') || item.id.startsWith('preset-modelo-'))) {
+        const imgEl = card.querySelector('img');
+        void renderBalloonModelPhotoDataUrl(item.type || item.id, item.modularColors, { maxDimension: 360 }).then((photoUrl) => {
+          if (photoUrl && imgEl) imgEl.src = photoUrl;
+        });
+      }
 
       card.addEventListener('click', async () => {
         await this.canvasEngine.addItem(item);

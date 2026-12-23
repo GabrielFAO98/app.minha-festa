@@ -1,6 +1,7 @@
 import { generateMoinhoSVG, DEFAULT_PRESET_ITEMS } from '../core/presets-data';
 import { createSearchBar, normalizeSearch } from './search-bar';
 import { getItemCustomizationMode } from '../core/modular-svg-generator';
+import { renderBalloonModelPhotoDataUrl } from '../core/balloon-photo-renderer';
 import { getAllItems, getAllCovers } from '../core/db';
 import { REALISTIC_ENVIRONMENTS } from '../core/textures-data';
 import type { CanvasEngine } from '../core/canvas-engine';
@@ -275,6 +276,12 @@ export class DesktopStudio {
         <div class="card-title">${item.name}</div>
         <div class="card-dimensions">${item.widthCm}x${item.heightCm}cm</div>
       `;
+      if (item.category === 'baloes' && (item.type.startsWith('modelo-') || item.id.startsWith('preset-modelo-'))) {
+        const imgEl = card.querySelector('img');
+        void renderBalloonModelPhotoDataUrl(item.type || item.id, item.modularColors, { maxDimension: 360 }).then((photoUrl) => {
+          if (photoUrl && imgEl) imgEl.src = photoUrl;
+        });
+      }
       card.addEventListener('click', async () => {
         await this.canvasEngine.addItem(item);
       });

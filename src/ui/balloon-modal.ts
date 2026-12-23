@@ -1,6 +1,7 @@
 // Modal Universal de Customização Modular de Cores para Peças SVG Autossuficientes
 import { BALLOON_PALETTES, generateBalloonArchDataUrl } from '../core/balloon-generator';
 import { getItemCustomizationMode, getModularConfigForItem, generateModularSvgDataUrl } from '../core/modular-svg-generator';
+import { renderBalloonModelPhotoDataUrl } from '../core/balloon-photo-renderer';
 import type { CanvasEngine } from '../core/canvas-engine';
 import type { PresetItem } from '../types';
 import type Konva from 'konva';
@@ -100,6 +101,18 @@ export class BalloonModal {
     if (mode === 'modular') {
       const dataUrl = generateModularSvgDataUrl(meta, this.currentColors);
       this.previewImg.src = dataUrl;
+      const isStudioBalloon =
+        meta.category === 'baloes' &&
+        ((meta.type || '').startsWith('modelo-') || (meta.id || '').startsWith('preset-modelo-'));
+      if (isStudioBalloon) {
+        const snapshotColors = [...this.currentColors];
+        const snapshotKey = snapshotColors.join(',');
+        void renderBalloonModelPhotoDataUrl(meta.type || meta.id, snapshotColors, { maxDimension: 520 }).then((photoUrl) => {
+          if (photoUrl && this.previewImg && this.currentNode && this.currentColors.join(',') === snapshotKey) {
+            this.previewImg.src = photoUrl;
+          }
+        });
+      }
     } else {
       const dataUrl = generateBalloonArchDataUrl(this.currentColors);
       this.previewImg.src = dataUrl;

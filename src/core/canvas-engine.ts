@@ -17,6 +17,7 @@ import { generateOrganicBeanTableSVG, generateOrganicBeanTabletopOnlySVG, genera
 export const DEFAULT_SCENARIO_BG = '/cenarios/cenario-boiserie-madeira.jpg';
 import { generateBalloonArchDataUrl } from './balloon-generator';
 import { getItemCustomizationMode, generateModularSvgDataUrl } from './modular-svg-generator';
+import { renderBalloonModelPhotoDataUrl } from './balloon-photo-renderer';
 import { SceneHistoryManager, resolveRestoredSelectionId } from './canvas/history-manager';
 
 import type { PresetItem, SceneElement } from '../types';
@@ -2660,8 +2661,23 @@ export class CanvasEngine {
     });
 
     let currentPreviewUrl = itemData.previewUrl;
+    const isStudioBalloonModel =
+      itemData.category === 'baloes' &&
+      ((itemData.type || '').startsWith('modelo-') || (itemData.id || '').startsWith('preset-modelo-'));
+
     if (itemData.type === 'balloon_arch' && itemData.balloonColors) {
       currentPreviewUrl = generateBalloonArchDataUrl(itemData.balloonColors as string[]);
+    } else if (isStudioBalloonModel) {
+      const photoUrl = await renderBalloonModelPhotoDataUrl(
+        itemData.type || itemData.id,
+        itemData.modularColors,
+        { maxDimension: 1080 }
+      );
+      if (photoUrl) {
+        currentPreviewUrl = photoUrl;
+      } else if (svgRole === 'modular' && itemData.modularColors && itemData.modularColors.length > 0) {
+        currentPreviewUrl = generateModularSvgDataUrl(itemData, itemData.modularColors);
+      }
     } else if (svgRole === 'modular' && itemData.modularColors && itemData.modularColors.length > 0) {
       currentPreviewUrl = generateModularSvgDataUrl(itemData, itemData.modularColors);
     }
@@ -3437,7 +3453,13 @@ export class CanvasEngine {
   async applyModularColorsToNode(group: Konva.Group | Konva.Node, colors: string[], saveHistory: boolean = true) {
     const meta = group.getAttr('itemMeta') as PresetItem;
     meta.modularColors = [...colors];
-    const newUrl = generateModularSvgDataUrl(meta, colors);
+    const isStudioBalloonModel =
+      meta.category === 'baloes' &&
+      ((meta.type || '').startsWith('modelo-') || (meta.id || '').startsWith('preset-modelo-'));
+    const photoUrl = isStudioBalloonModel
+      ? await renderBalloonModelPhotoDataUrl(meta.type || meta.id, colors, { maxDimension: 1080 })
+      : null;
+    const newUrl = photoUrl || generateModularSvgDataUrl(meta, colors);
     meta.previewUrl = newUrl;
     group.setAttr('itemMeta', meta);
 
